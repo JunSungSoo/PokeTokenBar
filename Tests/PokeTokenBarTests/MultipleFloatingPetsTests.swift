@@ -141,6 +141,43 @@ final class MultipleFloatingPetsTests: XCTestCase {
         reopened.setDisplayAwake(false)
     }
 
+    /// After sleep, external displays reconnect after the wake handler placed pets on a fallback.
+    func testScreenReconfigurationMovesEveryPetBackToItsSavedOrigin() async throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.main).visibleFrame
+        let f = try fixture()
+        func origin(_ index: Int, shift: CGFloat) -> NSPoint {
+            NSPoint(x: screen.minX + CGFloat(100 + index * 125), y: screen.minY + 100 + shift)
+        }
+        for (index, slot) in FloatingPetSlot.allCases.enumerated() {
+            FloatingPetPosition(slot: slot, defaults: f.defaults).save(origin(index, shift: 0))
+        }
+        XCTAssertTrue(f.companion.setFloatingPet(.second, selection: select(1)))
+        XCTAssertTrue(f.companion.setFloatingPet(.third, selection: select(6)))
+        f.store.floatingPetEnabled = true
+        f.store.secondFloatingPetEnabled = true
+        f.store.thirdFloatingPetEnabled = true
+        let primary = FloatingPetController(store: f.store, companion: f.companion,
+                                            defaults: f.defaults, spriteStore: f.sprites)
+        let additional = AdditionalFloatingPets(store: f.store, companion: f.companion,
+                                                defaults: f.defaults, spriteStore: f.sprites)
+        defer { primary.setDisplayAwake(false); additional.setDisplayAwake(false) }
+        let primaryBefore = try XCTUnwrap(primary.visibleFrame)
+        XCTAssertEqual(additional.visibleFrame(for: .second)?.origin, origin(1, shift: 0))
+
+        // The saved origins become reachable only now; nothing but the screen change re-places the pets.
+        for (index, slot) in FloatingPetSlot.allCases.enumerated() {
+            FloatingPetPosition(slot: slot, defaults: f.defaults).save(origin(index, shift: 40))
+        }
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        try await wait {
+            additional.visibleFrame(for: .second)?.origin == origin(1, shift: 40)
+                && additional.visibleFrame(for: .third)?.origin == origin(2, shift: 40)
+                && primary.visibleFrame?.origin.y == primaryBefore.origin.y + 40
+        }
+        XCTAssertEqual(primary.visibleFrame?.origin.x, primaryBefore.origin.x)
+    }
+
     func testMouseDragMovesAndPersistsEachRealPetWindowIndependently() throws {
         let app = NSApplication.shared
         let screen = try XCTUnwrap(NSScreen.main).visibleFrame

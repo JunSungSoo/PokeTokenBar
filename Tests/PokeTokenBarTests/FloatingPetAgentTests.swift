@@ -8,9 +8,10 @@ final class FloatingPetAgentTests: XCTestCase {
 
     // MARK: Home persistence
 
-    /// The run to the cursor must never become the saved home; a drag during it must.
-    func testOnlyHomeOrADragPersistsTheOrigin() {
-        XCTAssertTrue(C.resolveMove(phase: .home, userDragging: false) == (.home, true))
+    /// Only a user drag becomes the saved home; the run, the way back and non-drag moves never do.
+    func testOnlyADragPersistsTheOrigin() {
+        XCTAssertTrue(C.resolveMove(phase: .home, userDragging: false) == (.home, false),
+                      "fallback placement or a display removal at home must not overwrite home")
         XCTAssertTrue(C.resolveMove(phase: .home, userDragging: true) == (.home, true))
         XCTAssertTrue(C.resolveMove(phase: .away, userDragging: false) == (.away, false),
                       "animation frames of the run must not overwrite home")
@@ -314,6 +315,19 @@ final class FloatingPetAgentWiringTests: XCTestCase {
     }
 
     /// The run's animation frames go through `windowDidMove`; they must never become home.
+    /// Unplugging a monitor moves the panel to the laptop (macOS or `sync()`); that spot is temporary.
+    func testNonDragMoveAtHomeKeepsTheSavedOriginForTheMonitorToReturn() throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanUp() }
+        fixture.defaults.set(2736.0, forKey: "floatingPetOriginX")
+        fixture.defaults.set(1178.0, forKey: "floatingPetOriginY")
+        fixture.controller.panelDidMove(panelOrigin: NSPoint(x: 40, y: 40), userDragging: false)
+        XCTAssertEqual(fixture.defaults.double(forKey: "floatingPetOriginX"), 2736)
+        XCTAssertEqual(fixture.defaults.double(forKey: "floatingPetOriginY"), 1178)
+        fixture.controller.panelDidMove(panelOrigin: NSPoint(x: 600, y: 500), userDragging: true)
+        XCTAssertNotEqual(fixture.defaults.double(forKey: "floatingPetOriginX"), 2736, "a drag still becomes home")
+    }
+
     func testTheRunNeverOverwritesTheSavedHome() throws {
         let fixture = try makeFixture()
         defer { fixture.cleanUp() }

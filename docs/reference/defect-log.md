@@ -3654,3 +3654,22 @@ for both forms and their shiny variants, in addition to rendering the sheet.
 - With both release and debug test bundles present, the old selection fails; the
   paired debug selection reports 94.06% core line coverage against the 75% gate.
   Existing dSYM exclusion remains intact. No tests or coverage threshold were removed.
+
+## 저장한 창 위치는 화면 구성이 바뀔 때마다 다시 판단한다
+
+- **증상:** 절전에서 깨어나면 외장 모니터 두 대에 있던 2·3번 플로팅 펫이 노트북 화면으로 옮겨져 있었다.
+- **원인:** 깨어날 때(`screensDidWake`) 한 번만 펫을 다시 배치했다. 외장 모니터는 그보다 늦게 다시 인식되므로 그 순간
+  화면 목록에는 노트북뿐이었고, 저장 위치가 어느 화면에도 없어 노트북 임시 위치를 썼다. 모니터가 돌아와도
+  `NSApplication.didChangeScreenParametersNotification` 을 받는 곳이 없어 다시 배치하지 않았다. 저장값은 드래그·최초 배치 때만
+  쓰므로 외장 모니터 좌표가 그대로 남아 있었다(실제 저장값으로 확인).
+- **왜 못 걸렀나:** 위치 테스트는 모두 화면이 고정된 한 순간만 다뤘다(저장 → 복원, 드래그 → 저장). 화면이 나중에 생기는 경로가 없었고,
+  1번 펫은 보통 노트북에 있어 같은 구조인데도 드러나지 않았다.
+- **수정:** 1번 펫(`FloatingPetController`)과 2·3번 펫(`AdditionalFloatingPets`)이 화면 구성 변경 알림에서 `sync()` 를 다시 돈다.
+  1번 펫은 집(.home) 상태에서 드래그가 아닌 창 이동도 위치로 저장했다(`resolveMove`). 그러면 깨어 있는 중 모니터가 빠질 때
+  macOS 나 `sync()` 가 옮긴 노트북 임시 위치가 저장돼 원래 자리를 잃는다(리뷰 지적). 이제 드래그만 저장한다.
+- **회귀 가드:** `MultipleFloatingPetsTests.testScreenReconfigurationMovesEveryPetBackToItsSavedOrigin` — 저장값만 바꾸고 알림을 보내
+  세 펫이 저장 위치로 옮기는지 본다. 두 컨트롤러 중 어느 쪽 관찰을 빼도 실패함을 확인했다.
+  `FloatingPetAgentWiringTests.testNonDragMoveAtHomeKeepsTheSavedOriginForTheMonitorToReturn` — 드래그가 아닌 이동은 저장값을
+  바꾸지 않고 드래그는 바꾼다. 예전 규칙으로 되돌리면 실패한다. 실제 마우스 드래그 저장은 기존 `testMouseDragMovesAndPersists…` 가 지킨다.
+- **부류 스윕:** 위치를 저장하거나 `NSScreen.screens` 로 배치하는 창은 플로팅 펫 두 곳뿐이다(배틀·챌린지·사파리 창은 위치를 저장하지 않는다).
+- **남은 한계:** 모니터 좌우 배치를 바꾸면 좌표 체계가 달라져 펫이 다른 모니터에 놓일 수 있다. 위치를 디스플레이 ID 기준으로 저장해야 막힌다.

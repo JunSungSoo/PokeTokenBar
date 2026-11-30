@@ -56,6 +56,7 @@ final class AdditionalFloatingPets {
     private let windows: [FloatingPetSlot: AdditionalFloatingPetWindow]
     private var displayAwake = true
     private var powerObservation: (any NSObjectProtocol)?
+    private var screenObservation: (any NSObjectProtocol)?
 
     init(store: UsageStore, companion: CompanionStore, defaults: UserDefaults = .standard,
          spriteStore: SpriteStore = .shared) {
@@ -72,11 +73,18 @@ final class AdditionalFloatingPets {
         ) { [weak self] _ in
             Task { @MainActor in self?.sync() }
         }
+        // External displays reconnect after wake; re-place pets once their saved screens are back.
+        screenObservation = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.sync() }
+        }
         sync()
     }
 
     isolated deinit {
         if let powerObservation { NotificationCenter.default.removeObserver(powerObservation) }
+        if let screenObservation { NotificationCenter.default.removeObserver(screenObservation) }
         for window in windows.values { window.hide() }
     }
 

@@ -22,6 +22,7 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
     private var builtAnimated: Bool?
     private var powerObserver: NSObjectProtocol?
     private var reduceMotionObserver: NSObjectProtocol?
+    private var screenObserver: NSObjectProtocol?
     private(set) var tracker = AgentActivityTracker()
     private var agentTimer: Timer?
     private let agentModel = FloatingPetAgentModel()
@@ -63,11 +64,11 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
         case returning
     }
 
-    /// A window move persists the origin only at home. A user drag during a run cancels the
-    /// return and becomes the new home; the run's own animation frames never overwrite it.
+    /// Only a user drag persists the origin; a drag during a run cancels the return and becomes home.
+    /// Run frames, fallback placement and macOS moving the panel off a removed display stay temporary.
     static func resolveMove(phase: RunPhase, userDragging: Bool) -> (phase: RunPhase, persist: Bool) {
         if userDragging { return (.home, true) }
-        return (phase, phase == .home)
+        return (phase, false)
     }
 
     /// Panel origin next to the cursor: below-right by default, flipped left/up at screen
@@ -321,6 +322,7 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
         observeSettings()
         observePowerState()
         observeReduceMotion()
+        observeScreenParameters()
         sync()
     }
 
@@ -370,6 +372,15 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
     private func observeReduceMotion() {
         reduceMotionObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.sync() }
+        }
+    }
+
+    /// External displays reconnect after wake; re-place the pet once its saved screen is back.
+    private func observeScreenParameters() {
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.sync() }
         }
