@@ -1284,6 +1284,24 @@
         "설정에서 2번과 3번을 각각 표시하거나 숨길 수 있습니다. 지정된 포켓몬이 없으면 해당 토글을 사용할 수 없습니다.",
         "세 마리 모두 각각 드래그할 수 있고, 이동한 위치는 앱을 다시 실행해도 유지됩니다."
       ]
+    },
+    {
+      "date": "2026-11-30",
+      "time": "unknown",
+      "archive": "PokeTokenBar-3.3.3.zip",
+      "version": "3.3.3",
+      "evidence": "Release notes for the signed GitHub update v3.3.3. Publication time and asset checksum are provided by GitHub and the signed update manifest.",
+      "releaseURL": "https://github.com/JunSungSoo/PokeTokenBar/releases/tag/v3.3.3",
+      "turn": null,
+      "title": "Floating pets return to their monitors after sleep or display reconnect",
+      "commit": null,
+      "artifactAvailable": true,
+      "currentFilename": "PokeTokenBar-3.3.3.zip",
+      "releaseNumber": 1,
+      "changes": [
+        "절전에서 깨어나거나 외장 모니터를 다시 연결하면 플로팅 펫이 설정해 둔 모니터의 원래 위치로 돌아갑니다.",
+        "모니터가 빠져 펫이 노트북 화면에 잠시 옮겨져도 원래 위치는 지워지지 않으며, 직접 드래그한 위치만 새로 저장됩니다."
+      ]
     }
   ],
   "displayOrderWithinDate": "releaseNumberDescending",
