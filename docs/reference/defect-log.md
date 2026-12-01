@@ -3673,3 +3673,16 @@ for both forms and their shiny variants, in addition to rendering the sheet.
   바꾸지 않고 드래그는 바꾼다. 예전 규칙으로 되돌리면 실패한다. 실제 마우스 드래그 저장은 기존 `testMouseDragMovesAndPersists…` 가 지킨다.
 - **부류 스윕:** 위치를 저장하거나 `NSScreen.screens` 로 배치하는 창은 플로팅 펫 두 곳뿐이다(배틀·챌린지·사파리 창은 위치를 저장하지 않는다).
 - **남은 한계:** 모니터 좌우 배치를 바꾸면 좌표 체계가 달라져 펫이 다른 모니터에 놓일 수 있다. 위치를 디스플레이 ID 기준으로 저장해야 막힌다.
+
+## 자동으로 끈 설정은 그 조건이 풀릴 때 자동으로 되돌린다
+
+- **증상:** 별표 메뉴로 2번 플로팅 펫을 해제했다가 다른 포켓몬을 다시 지정했는데 2번 펫이 나타나지 않았다(3.3.3, 실제 세이브로 확인:
+  12:29 스냅샷 2번=417·3번=172 → 이후 2번=298·3번 없음, `secondFloatingPetEnabled`·`thirdFloatingPetEnabled` 모두 0, 417·172 는 계속 보유).
+- **원인:** `AdditionalFloatingPets.sync()` 는 슬롯이 비면 노출 토글을 끄지만, 다시 지정될 때 켜는 반대 방향이 없었다. 사용자는 지정만 하고
+  설정에서 토글을 다시 켜야 하는지 알 수 없었다.
+- **왜 못 걸렀나:** 테스트는 "빈 슬롯이면 꺼진다"와 "지정·이동이 저장된다"를 각각 봤고, 해제 → 재지정을 이어서 밟는 경로가 없었다.
+- **수정:** 직전 동기화에 없던 슬롯이 지정되면(빈 슬롯 → 지정) 토글을 켠다. 이미 지정된 슬롯의 포켓몬 교체와 앱 시작 시의 기존 지정은 켜지 않아,
+  "숨기기"로 끈 펫은 그대로 숨는다.
+- **회귀 가드:** `MultipleFloatingPetsTests.testAssigningAnEmptySlotTurnsItsSwitchBackOnButReplacingDoesNot`(수정 전 실패 확인),
+  `testLaunchingWithAnAssignedButHiddenSlotKeepsItHidden`(시작 시 기존 지정을 새 지정으로 보게 바꾸면 실패 확인).
+- **부류 스윕:** 조건부로 사용자 설정을 자동으로 끄는 곳은 이 토글뿐이다(`[floatingPet: slot] = false` 는 빈 슬롯 자동 끄기와 사용자의 "숨기기" 두 곳).

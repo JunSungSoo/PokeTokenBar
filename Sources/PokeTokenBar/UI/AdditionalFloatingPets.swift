@@ -55,6 +55,8 @@ final class AdditionalFloatingPets {
     private let defaults: UserDefaults
     private let windows: [FloatingPetSlot: AdditionalFloatingPetWindow]
     private var displayAwake = true
+    /// Slots that held a Pokémon at the last sync; a slot joining this set was just assigned.
+    private var assignedSlots: Set<FloatingPetSlot>
     private var powerObservation: (any NSObjectProtocol)?
     private var screenObservation: (any NSObjectProtocol)?
 
@@ -63,6 +65,7 @@ final class AdditionalFloatingPets {
         self.store = store
         self.companion = companion
         self.defaults = defaults
+        assignedSlots = Set(companion.additionalFloatingPetSubjects.keys)
         windows = Dictionary(uniqueKeysWithValues: FloatingPetSlot.additional.map { slot in
             (slot, AdditionalFloatingPetWindow(position: .init(slot: slot, defaults: defaults),
                                                store: store, companion: companion, spriteStore: spriteStore))
@@ -113,6 +116,12 @@ final class AdditionalFloatingPets {
     }
 
     private func sync() {
+        // An emptied slot switches itself off below, so choosing a Pokémon for it again switches it back on.
+        let assigned = Set(companion.additionalFloatingPetSubjects.keys)
+        for slot in assigned.subtracting(assignedSlots) where !store[floatingPet: slot] {
+            store[floatingPet: slot] = true
+        }
+        assignedSlots = assigned
         let size = CGFloat(store.floatingPetSize)
         let primary = companion.representativeSubject
         let screens = NSScreen.screens.map(\.visibleFrame)

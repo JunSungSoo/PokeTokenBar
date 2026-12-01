@@ -257,6 +257,48 @@ final class MultipleFloatingPetsTests: XCTestCase {
         XCTAssertEqual(pets.visibleFrame(for: .third), third)
     }
 
+    /// Clearing a slot turns its switch off; assigning a Pokémon to that empty slot again must show it.
+    func testAssigningAnEmptySlotTurnsItsSwitchBackOnButReplacingDoesNot() async throws {
+        _ = NSApplication.shared
+        _ = try XCTUnwrap(NSScreen.main)
+        let f = try fixture()
+        XCTAssertTrue(f.companion.setFloatingPet(.second, selection: select(1)))
+        f.store.floatingPetEnabled = true
+        f.store.secondFloatingPetEnabled = true
+        let pets = AdditionalFloatingPets(store: f.store, companion: f.companion,
+                                           defaults: f.defaults, spriteStore: f.sprites)
+        defer { pets.setDisplayAwake(false) }
+        XCTAssertNotNil(pets.visibleFrame(for: .second))
+
+        // Unassigning from the star menu empties the slot, which switches it off.
+        XCTAssertTrue(f.companion.setFloatingPet(.second, selection: nil))
+        try await wait { !f.store.secondFloatingPetEnabled && pets.visibleFrame(for: .second) == nil }
+        // Choosing a Pokémon for the empty slot again shows it without a trip to Settings.
+        XCTAssertTrue(f.companion.setFloatingPet(.second, selection: select(6)))
+        try await wait { f.store.secondFloatingPetEnabled && pets.visibleFrame(for: .second) != nil }
+
+        // A pet hidden on purpose stays hidden when only its Pokémon is replaced.
+        f.store.secondFloatingPetEnabled = false
+        try await wait { pets.visibleFrame(for: .second) == nil }
+        XCTAssertTrue(f.companion.setFloatingPet(.second, selection: select(1)))
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertFalse(f.store.secondFloatingPetEnabled)
+        XCTAssertNil(pets.visibleFrame(for: .second))
+    }
+
+    func testLaunchingWithAnAssignedButHiddenSlotKeepsItHidden() throws {
+        _ = NSApplication.shared
+        let f = try fixture()
+        XCTAssertTrue(f.companion.setFloatingPet(.second, selection: select(1)))
+        f.store.floatingPetEnabled = true
+        f.store.secondFloatingPetEnabled = false
+        let pets = AdditionalFloatingPets(store: f.store, companion: f.companion,
+                                           defaults: f.defaults, spriteStore: f.sprites)
+        defer { pets.setDisplayAwake(false) }
+        XCTAssertFalse(f.store.secondFloatingPetEnabled, "An existing assignment is not a new one")
+        XCTAssertNil(pets.visibleFrame(for: .second))
+    }
+
     /// The same test runs twice in separate XCTest processes with the same isolated save and preference suite.
     func testPositionsAcrossProcessRelaunch() throws {
         let env = ProcessInfo.processInfo.environment
