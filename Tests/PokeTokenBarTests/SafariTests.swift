@@ -40,17 +40,17 @@ final class SafariEngineTests: XCTestCase {
             XCTAssertEqual(SafariCatalog(species:catalog.species.reversed()).representative(in:area),representative)
         }
     }
-    func testPlayerEscapeWaitsForContinueWithoutAnyEncounterLimit() throws {
+    func testPlayerEscapeWaitsForContinueWithinTheAreaLimit() throws {
         let catalog = try catalog()
         var value = try session()
-        for _ in 0..<12 { try value.act(.run); try value.continueJourney(catalog:catalog) }
-        XCTAssertEqual(value.encounters,13)
+        for _ in 0..<7 { try value.act(.run); try value.continueJourney(catalog:catalog) }
+        XCTAssertEqual(value.encounters,8)
         try value.act(.run)
         XCTAssertFalse(value.shouldAdvanceAutomatically)
         value = try JSONDecoder().decode(SafariSession.self,from:JSONEncoder().encode(value))
         XCTAssertEqual(value.area,.plains); XCTAssertNil(value.pendingAreaOptions)
         try value.continueJourney(catalog:catalog)
-        XCTAssertEqual(value.encounters,14); XCTAssertEqual(value.visited.count,1)
+        XCTAssertEqual(value.encounters,9); XCTAssertEqual(value.visited.count,1)
     }
 
     func testCaptureUsesSpeciesRateAndFleeStillUsesBST() {
@@ -135,13 +135,13 @@ final class SafariEngineTests: XCTestCase {
             XCTAssertNotEqual(next.id,previous)
         }
     }
-    func testManySavedEncountersNeverRepeatSpeciesOrTriggerAreaTransferWithoutBalls() throws {
+    func testSavedEncountersNeverRepeatSpeciesWithinAnAreaWithoutSpendingBalls() throws {
         let catalog = try catalog()
         for seed in 0..<128 {
             var value = SafariSession(area:.forest,seed:UInt64(seed),shinyDenominator:4096)
             try value.continueJourney(catalog:catalog)
             var previous:Int?
-            for _ in 0..<40 {
+            for _ in 0..<(SafariSession.encountersPerArea - 1) {
                 let current = try XCTUnwrap(value.wild?.species.id)
                 XCTAssertNotEqual(current,previous); previous=current
                 try value.act(.run)
@@ -149,17 +149,8 @@ final class SafariEngineTests: XCTestCase {
                 try value.continueJourney(catalog:catalog)
                 XCTAssertNil(value.pendingAreaOptions); XCTAssertEqual(value.area,.forest)
             }
-            XCTAssertEqual(value.encounters,41); XCTAssertEqual(value.ballsRemaining,20)
+            XCTAssertEqual(value.encounters,10); XCTAssertEqual(value.ballsRemaining,20)
         }
-    }
-
-    func testEncounterCounterDoesNotLimitExplorationAndCannotOverflow() throws {
-        var value = try session()
-        value.encounters = Int.max
-        try value.act(.run); try value.continueJourney(catalog:catalog())
-        XCTAssertEqual(value.phase,.encounter); XCTAssertEqual(value.encounters,Int.max)
-        XCTAssertNil(value.pendingAreaOptions); XCTAssertEqual(value.visited.count,1)
-        try value.validate(catalog:catalog())
     }
 
     func testBaitStacksInPercentagePointsAndResetsAtNewEncounter() throws {
@@ -322,6 +313,7 @@ final class SafariEngineTests: XCTestCase {
             XCTAssertEqual(migrated.phase,.between)
             try migrated.validate(catalog:catalog)
             XCTAssertEqual(migrated.area,old.area); XCTAssertEqual(migrated.encounters,5)
+            XCTAssertEqual(migrated.visited,[old.area])
             XCTAssertEqual(migrated.areaBalls,0); XCTAssertEqual(migrated.ballsRemaining,20)
         }
         var pendingThird = original; pendingThird.areaRulesVersion = nil
@@ -330,6 +322,12 @@ final class SafariEngineTests: XCTestCase {
         var state = CompanionState(); state.safariSession = pendingThird
         let resumed = try XCTUnwrap(SaveTransfer.sanitized(state).safariSession)
         XCTAssertEqual(resumed.phase,.between); XCTAssertNil(resumed.pendingArea)
+        var crowded = original; crowded.areaRulesVersion = 4; crowded.encounters = 37; crowded.phase = .between
+        crowded.visited = SafariArea.allCases.filter { $0 != original.area } + [original.area]
+        var crowdedState = CompanionState(); crowdedState.safariSession = crowded
+        let capped = try XCTUnwrap(SaveTransfer.sanitized(crowdedState).safariSession, "a free-travel trip keeps going")
+        XCTAssertEqual(capped.visited,[original.area]); XCTAssertEqual(capped.encounters,10)
+        XCTAssertTrue(capped.needsAreaChoice)
         XCTAssertEqual(resumed.carried,pendingThird.carried)
     }
     func testLegacyThirdAreaReplacementStillLetsPlayerChooseTheirCatch() throws {
@@ -413,8 +411,10 @@ final class SafariEngineTests: XCTestCase {
         XCTAssertThrowsError(try value.validate(catalog:catalog),"the current area is always visited")
         value = try session(); value.pendingAreaOptions = [.lake,.cave,.dojo]
         XCTAssertThrowsError(try value.validate(catalog:catalog),"no candidate prompt survives migration")
+        value = try session(); value.visited += [.forest,.lake]
+        XCTAssertNoThrow(try value.validate(catalog:catalog),"three areas is the whole trip")
         value = try session(); value.visited += [.forest,.lake,.cave]
-        XCTAssertNoThrow(try value.validate(catalog:catalog),"more than two areas is normal now")
+        XCTAssertThrowsError(try value.validate(catalog:catalog),"a fourth area is never reachable")
         value = try session(); value.catchModifier = .nan
         XCTAssertThrowsError(try value.validate(catalog:catalog))
     }
@@ -717,67 +717,103 @@ final class SafariStoreTests: XCTestCase {
         try await Task.sleep(for:.milliseconds(50))
         XCTAssertEqual(store.safariSession?.notices.first,.rock,"a deliberate click after the pause still throws")
     }
-    func testTravelButtonOpensAllOtherAreasAndMovesOnlyOnConfirm() async throws {
+    func testTenthEncounterOpensAreaChoiceWithoutCancelAndMovesOnConfirm() async throws {
         let store = store(), catalog = try SafariCatalog.load()
         try store.startSafari(area:.forest,catalog:catalog)
-        let host = NSHostingView(rootView:SafariView(store:store,playsMusic:false))
+        // Nine Pokémon met and run from; the tenth is the one on screen when the view opens.
+        var state = store.state
+        var session = try XCTUnwrap(state.safariSession)
+        session.encounters = SafariSession.encountersPerArea - 1
+        state.safariSession = session
+        try JSONEncoder().encode(state).write(to:file)
+        let loaded = self.store()
+        let host = NSHostingView(rootView:SafariView(store:loaded,playsMusic:false))
         let window = NSWindow(contentRect:NSRect(x:0,y:0,width:660,height:620),styleMask:.borderless,backing:.buffered,defer:false)
         window.isReleasedWhenClosed = false; window.contentView = host
         defer { window.contentView = nil; window.close() }
         func buttons(_ view:NSView) -> [NSButton] { (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons) }
         func button(_ id:String) -> NSButton? { host.layoutSubtreeIfNeeded(); return buttons(host).first { $0.accessibilityIdentifier() == id } }
         func settle() async throws { try await Task.sleep(for:.milliseconds(100)); host.layoutSubtreeIfNeeded() }
+        try await settle()
 
-        let travel = try XCTUnwrap(button("safari-travel"))
-        XCTAssertTrue(travel.isEnabled,"travel is available during an encounter")
-        travel.performClick(nil); try await settle()
+        XCTAssertNil(button("safari-travel"),"there is no free travel button")
+        XCTAssertNil(button("safari-travel-confirm"),"no choice before the tenth encounter ends")
+        try loaded.safariAct(.run); try loaded.safariContinue(catalog:catalog)
+        XCTAssertEqual(loaded.safariSession?.encounters,10)
+        try loaded.safariAct(.run); try await settle()
+        XCTAssertEqual(loaded.safariSession?.needsAreaChoice,true)
+        XCTAssertNotNil(button("safari-travel-confirm"),"the choice opens by itself")
+        XCTAssertNil(button("safari-travel-cancel"),"the choice cannot be dismissed")
         let options = buttons(host).compactMap { $0.accessibilityIdentifier() }.filter { $0.hasPrefix("safari-travel-option-") }
         XCTAssertEqual(Set(options),Set(SafariArea.allCases.filter { $0 != .forest }.map { "safari-travel-option-" + $0.rawValue }))
         XCTAssertFalse(try XCTUnwrap(button("safari-travel-confirm")).isEnabled,"nothing is chosen yet")
+        XCTAssertTrue(try XCTUnwrap(button("safari-picker-finish")).isEnabled,"Finish stays available while the choice is pending")
 
-        try XCTUnwrap(button("safari-travel-cancel")).performClick(nil); try await settle()
-        XCTAssertNil(button("safari-travel-confirm"),"cancel closes the picker")
-        XCTAssertEqual(store.safariSession?.area,.forest)
-
-        try XCTUnwrap(button("safari-travel")).performClick(nil); try await settle()
-        try XCTUnwrap(button("safari-travel-option-lake")).performClick(nil); try await settle()
-        try XCTUnwrap(button("safari-travel-confirm")).performClick(nil); try await settle()
-        XCTAssertEqual(store.safariSession?.area,.lake)
-        XCTAssertEqual(store.safariSession?.phase,.encounter)
-        XCTAssertEqual(self.store().safariSession?.area,.lake,"the move is saved")
-
-        var state = store.state
-        var session = try XCTUnwrap(state.safariSession)
-        session.carried = session.wild; session.pendingCatch = session.wild; session.phase = .replacement
-        state.safariSession = session
-        try JSONEncoder().encode(state).write(to:file)
-        let replacing = self.store()
-        let other = NSHostingView(rootView:SafariView(store:replacing,playsMusic:false))
+        // Reopening the window with the same save shows the same choice.
+        let reopened = self.store()
+        let other = NSHostingView(rootView:SafariView(store:reopened,playsMusic:false))
         window.contentView = other; other.layoutSubtreeIfNeeded()
         try await Task.sleep(for:.milliseconds(100)); other.layoutSubtreeIfNeeded()
-        XCTAssertFalse(try XCTUnwrap(buttons(other).first { $0.accessibilityIdentifier() == "safari-travel" }).isEnabled,
-                       "the replacement choice cannot be skipped by travelling")
-        XCTAssertFalse(try XCTUnwrap(buttons(other).first { $0.accessibilityIdentifier() == "safari-finish" }).isEnabled,
-                       "Finish is also unavailable until the catch is chosen")
+        XCTAssertNotNil(buttons(other).first { $0.accessibilityIdentifier() == "safari-travel-confirm" })
+        window.contentView = host; host.layoutSubtreeIfNeeded()
+
+        try XCTUnwrap(button("safari-travel-option-lake")).performClick(nil); try await settle()
+        try XCTUnwrap(button("safari-travel-confirm")).performClick(nil); try await settle()
+        XCTAssertEqual(loaded.safariSession?.area,.lake)
+        XCTAssertEqual(loaded.safariSession?.visited,[.forest,.lake])
+        XCTAssertEqual(loaded.safariSession?.phase,.encounter)
+        XCTAssertEqual(self.store().safariSession?.area,.lake,"the move is saved")
+        XCTAssertNil(button("safari-travel-confirm"),"the choice closes after moving")
+
+        var state2 = loaded.state
+        var replacing = try XCTUnwrap(state2.safariSession)
+        replacing.carried = replacing.wild; replacing.pendingCatch = replacing.wild; replacing.phase = .replacement
+        state2.safariSession = replacing
+        try JSONEncoder().encode(state2).write(to:file)
+        let choosing = NSHostingView(rootView:SafariView(store:self.store(),playsMusic:false))
+        window.contentView = choosing; choosing.layoutSubtreeIfNeeded()
+        try await Task.sleep(for:.milliseconds(100)); choosing.layoutSubtreeIfNeeded()
+        XCTAssertFalse(try XCTUnwrap(buttons(choosing).first { $0.accessibilityIdentifier() == "safari-finish" }).isEnabled,
+                       "Finish is unavailable until the catch is chosen")
     }
-    func testOpenPickerHoldsAutoAdvanceAndCancelResumesIt() async throws {
+
+    func testFinishInsideThePendingAreaChoiceEndsTheTrip() async throws {
         let store = store(), catalog = try SafariCatalog.load()
         try store.startSafari(area:.forest,catalog:catalog)
+        for _ in 0..<(SafariSession.encountersPerArea - 1) { try store.safariAct(.run); try store.safariContinue(catalog:catalog) }
+        try store.safariAct(.run)
+        let host = NSHostingView(rootView:SafariView(store:store,playsMusic:false))
+        let window = NSWindow(contentRect:NSRect(x:0,y:0,width:660,height:620),styleMask:.borderless,backing:.buffered,defer:false)
+        window.isReleasedWhenClosed = false; window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        func buttons(_ view:NSView) -> [NSButton] { (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons) }
+        host.layoutSubtreeIfNeeded(); try await Task.sleep(for:.milliseconds(100)); host.layoutSubtreeIfNeeded()
+        try XCTUnwrap(buttons(host).first { $0.accessibilityIdentifier() == "safari-picker-finish" }).performClick(nil)
+        try await Task.sleep(for:.milliseconds(200))
+        XCTAssertNil(store.safariSession,"finishing from the picker registers the catch and closes the trip")
+    }
+
+    func testPendingAreaChoiceHoldsAutoAdvanceUntilAnAreaIsChosen() async throws {
+        let store = store(), catalog = try SafariCatalog.load()
+        try store.startSafari(area:.forest,catalog:catalog)
+        for _ in 0..<(SafariSession.encountersPerArea - 1) { try store.safariAct(.run); try store.safariContinue(catalog:catalog) }
+        // Five baits end the tenth encounter with a flee, which normally advances automatically.
         for _ in 0..<5 { if store.safariSession?.phase == .encounter { try store.safariAct(.bait) } }
-        XCTAssertEqual(store.safariSession?.shouldAdvanceAutomatically,true)
+        XCTAssertEqual(store.safariSession?.needsAreaChoice,true)
         let host = NSHostingView(rootView:SafariView(store:store,playsMusic:false))
         let window = NSWindow(contentRect:NSRect(x:0,y:0,width:660,height:620),styleMask:.borderless,backing:.buffered,defer:false)
         window.isReleasedWhenClosed = false; window.contentView = host
         defer { window.contentView = nil; window.close() }
         func buttons(_ view:NSView) -> [NSButton] { (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons) }
         func button(_ id:String) -> NSButton? { host.layoutSubtreeIfNeeded(); return buttons(host).first { $0.accessibilityIdentifier() == id } }
-        try XCTUnwrap(button("safari-travel")).performClick(nil)
         try await Task.sleep(for:.milliseconds(1600))
-        XCTAssertEqual(store.safariSession?.phase,.between,"the timer waits while the picker is open")
-        try XCTUnwrap(button("safari-travel-cancel")).performClick(nil)
-        try await Task.sleep(for:.milliseconds(1600))
-        XCTAssertEqual(store.safariSession?.phase,.encounter,"cancelling resumes the automatic advance")
-        XCTAssertEqual(store.safariSession?.area,.forest)
+        XCTAssertEqual(store.safariSession?.phase,.between,"the timer waits for the area choice")
+        XCTAssertEqual(store.safariSession?.encounters,10)
+        try XCTUnwrap(button("safari-travel-option-cave")).performClick(nil)
+        try XCTUnwrap(button("safari-travel-confirm")).performClick(nil)
+        try await Task.sleep(for:.milliseconds(200))
+        XCTAssertEqual(store.safariSession?.area,.cave)
+        XCTAssertEqual(store.safariSession?.phase,.encounter,"the new area's first Pokémon appears at once")
     }
     func testLiveViewTimerStillAdvancesAfterWildFlees() async throws {
         let store = store(), catalog = try SafariCatalog.load()
@@ -912,98 +948,144 @@ final class SafariStoreTests: XCTestCase {
     }
 }
 
-final class SafariTravelTests: XCTestCase {
+final class SafariAreaLimitTests: XCTestCase {
     private func catalog() throws -> SafariCatalog { try SafariCatalog.load() }
     private func session(area: SafariArea = .plains, seed: UInt64 = 1) throws -> SafariSession {
         var session = SafariSession(area: area, seed: seed, shinyDenominator: 4096)
         try session.continueJourney(catalog: catalog())
         return session
     }
-
-    func testTravelMovesAnytimeWithoutSpendingBalls() throws {
-        let catalog = try catalog()
-        var value = try session()
-        try value.act(.rock)
-        let fleeing = try XCTUnwrap(value.wild?.id)
-        if value.phase == .between { try value.continueJourney(catalog: catalog) }
-        let ballsBefore = value.ballsRemaining
-        value.catchModifier = 5; value.fleeModifier = 10; value.turn = 2
-        XCTAssertEqual(value.travelDestinations.count, SafariArea.allCases.count - 1)
-        XCTAssertFalse(value.travelDestinations.contains(.plains))
-
-        try value.travel(to: .lake, catalog: catalog)
-        XCTAssertEqual(value.area, .lake)
-        XCTAssertEqual(value.phase, .encounter, "the first Pokémon of the new area appears at once")
-        XCTAssertNotEqual(value.wild?.id, fleeing)
-        XCTAssertEqual(value.wild?.species.area, .lake)
-        XCTAssertEqual(value.ballsRemaining, ballsBefore)
-        XCTAssertEqual(value.encounters, 1)
-        XCTAssertEqual(value.turn, 0)
-        XCTAssertEqual(value.catchModifier, 0)
-        XCTAssertEqual(value.notices, [.appeared])
-        try value.validate(catalog: catalog)
-
-        try value.act(.run)
-        try value.travel(to: .volcano, catalog: catalog)
-        XCTAssertEqual(value.phase, .encounter, "travel also works between encounters")
-        XCTAssertEqual(value.wild?.species.area, .volcano)
+    /// Runs from encounters until the current area has met `count` Pokémon; the last one is left running away.
+    private func meet(_ count: Int, in value: inout SafariSession, catalog: SafariCatalog) throws {
+        while value.encounters < count || value.phase == .encounter {
+            if value.phase == .encounter { try value.act(.run) } else { try value.continueJourney(catalog: catalog) }
+        }
     }
 
-    func testTravelRejectsCurrentAreaReplacementAndFinished() throws {
+    func testTenthEncounterInAnAreaRequiresChoosingAnUnvisitedArea() throws {
         let catalog = try catalog()
         var value = try session()
-        let wild = value.wild
-        XCTAssertThrowsError(try value.travel(to: .plains, catalog: catalog), "no free reroll in place")
-        XCTAssertEqual(value.wild, wild)
+        try meet(9, in: &value, catalog: catalog)
+        XCTAssertFalse(value.needsAreaChoice)
+        try meet(10, in: &value, catalog: catalog)
+        XCTAssertEqual(value.encounters, 10)
+        XCTAssertTrue(value.needsAreaChoice)
+        value.notices = [.caught]
+        XCTAssertFalse(value.shouldAdvanceAutomatically, "the automatic advance waits for the area choice")
+        XCTAssertEqual(value.nextAreaOptions, SafariArea.allCases.filter { $0 != .plains })
+        XCTAssertThrowsError(try value.continueJourney(catalog: catalog), "an eleventh encounter needs a new area")
+        XCTAssertEqual(value.encounters, 10)
+        try value.validate(catalog: catalog)
+    }
 
+    func testChosenAreaStartsItsFirstEncounterAndCountsAgain() throws {
+        let catalog = try catalog()
+        var value = try session()
+        try meet(10, in: &value, catalog: catalog)
+        let balls = value.ballsRemaining
+        try value.chooseNextArea(.lake, catalog: catalog)
+        XCTAssertEqual(value.area, .lake)
+        XCTAssertEqual(value.visited, [.plains, .lake])
+        XCTAssertEqual(value.encounters, 1)
+        XCTAssertEqual(value.phase, .encounter)
+        XCTAssertEqual(value.wild?.species.area, .lake)
+        XCTAssertEqual(value.ballsRemaining, balls)
+        XCTAssertFalse(value.nextAreaOptions.contains(.lake))
+        XCTAssertFalse(value.nextAreaOptions.contains(.plains))
+        try value.validate(catalog: catalog)
+    }
+
+    func testThirdAreaFinishesAfterItsTenthEncounter() throws {
+        let catalog = try catalog()
+        var value = try session()
+        try meet(10, in: &value, catalog: catalog)
+        try value.chooseNextArea(.lake, catalog: catalog)
+        try meet(10, in: &value, catalog: catalog)
+        try value.chooseNextArea(.cave, catalog: catalog)
+        try meet(10, in: &value, catalog: catalog)
+        XCTAssertFalse(value.needsAreaChoice, "no fourth area")
+        try value.continueJourney(catalog: catalog)
+        XCTAssertEqual(value.phase, .finished)
+        XCTAssertEqual(value.visited, [.plains, .lake, .cave])
+    }
+
+    func testChooseNextAreaRejectsVisitedAreasAndEarlyMoves() throws {
+        let catalog = try catalog()
+        var early = try session()
+        XCTAssertThrowsError(try early.chooseNextArea(.lake, catalog: catalog), "no move before ten encounters")
+        var value = try session()
+        try meet(10, in: &value, catalog: catalog)
+        XCTAssertThrowsError(try value.chooseNextArea(.plains, catalog: catalog), "no revisiting")
         var replacing = value
         replacing.carried = value.wild; replacing.pendingCatch = value.wild; replacing.phase = .replacement
-        XCTAssertThrowsError(try replacing.travel(to: .lake, catalog: catalog))
-
+        XCTAssertThrowsError(try replacing.chooseNextArea(.lake, catalog: catalog))
         var finished = value; finished.finish()
-        XCTAssertThrowsError(try finished.travel(to: .lake, catalog: catalog))
+        XCTAssertThrowsError(try finished.chooseNextArea(.lake, catalog: catalog))
     }
 
-    func testRevisitIsAllowedAndVisitedStaysUnique() throws {
+    func testLastBallOnTenthEncounterFinishesInsteadOfAskingForArea() throws {
         let catalog = try catalog()
         var value = try session()
-        for area in [SafariArea.lake, .cave, .plains, .lake, .iceCave, .forest, .desert, .dojo, .mountain, .volcano, .metropolis, .fairyCave] {
-            try value.travel(to: area, catalog: catalog)
-            try value.validate(catalog: catalog)
-        }
-        XCTAssertEqual(value.area, .fairyCave)
-        XCTAssertEqual(Set(value.visited), Set(SafariArea.allCases))
-        XCTAssertEqual(value.visited.count, SafariArea.allCases.count)
-        let decoded = try JSONDecoder().decode(SafariSession.self, from: JSONEncoder().encode(value))
-        try decoded.validate(catalog: catalog)
+        try meet(9, in: &value, catalog: catalog)
+        try value.continueJourney(catalog: catalog)
+        XCTAssertEqual(value.encounters, 10)
+        value.ballsRemaining = 1; value.carried = nil
+        try value.act(.ball)
+        if value.phase == .encounter { try value.act(.run) }
+        XCTAssertEqual(value.ballsRemaining, 0)
+        XCTAssertFalse(value.needsAreaChoice, "an empty bag ends the trip; no area to choose")
+        try value.continueJourney(catalog: catalog)
+        XCTAssertEqual(value.phase, .finished)
     }
 
-    func testTwentyBallsStillFinishWithoutAreaLimits() throws {
+    func testReplacementOnTenthEncounterAsksForAreaAfterTheChoice() throws {
         let catalog = try catalog()
         var value = try session()
-        var throws_ = 0
-        while value.phase != .finished && throws_ < 40 {
-            if value.phase == .replacement { try value.resolveCatch(replace: false) }
+        try meet(9, in: &value, catalog: catalog)
+        try value.continueJourney(catalog: catalog)
+        let kept = try XCTUnwrap(value.wild)
+        value.carried = kept; value.carried?.profile.instanceID = "kept"
+        value.turn = 4; value.catchModifier = 100
+        try value.act(.ball)
+        XCTAssertEqual(value.phase, .replacement)
+        XCTAssertFalse(value.needsAreaChoice, "the keep/replace choice comes first")
+        try value.resolveCatch(replace: false)
+        XCTAssertTrue(value.needsAreaChoice)
+    }
+
+    func testRunningOnTenthEncounterStillRequiresAreaChoice() throws {
+        let catalog = try catalog()
+        var value = try session()
+        try meet(10, in: &value, catalog: catalog)
+        XCTAssertEqual(value.notices, [.ran])
+        XCTAssertTrue(value.needsAreaChoice)
+    }
+
+    func testValidationRejectsMoreThanThreeAreasOrTenEncounters() throws {
+        let catalog = try catalog()
+        let value = try session()
+        var tooManyAreas = value; tooManyAreas.visited = [.forest, .lake, .cave, .plains]
+        XCTAssertThrowsError(try tooManyAreas.validate(catalog: catalog))
+        var tooManyEncounters = value; tooManyEncounters.encounters = 11
+        XCTAssertThrowsError(try tooManyEncounters.validate(catalog: catalog))
+        var uncounted = value; uncounted.encounters = 0
+        XCTAssertThrowsError(try uncounted.validate(catalog: catalog), "a Pokémon on screen is always counted")
+    }
+
+    func testTwentyBallsStillEndTheTripAcrossAreas() throws {
+        let catalog = try catalog()
+        var value = try session()
+        var thrown = 0
+        while value.phase != .finished && thrown < 40 {
+            if value.phase == .replacement { try value.resolveCatch(replace: false); continue }
+            if value.needsAreaChoice { try value.chooseNextArea(try XCTUnwrap(value.nextAreaOptions.first), catalog: catalog); continue }
             if value.phase == .between { try value.continueJourney(catalog: catalog); continue }
-            if value.phase == .encounter { try value.act(.ball); throws_ += 1 }
+            try value.act(.ball); thrown += 1
         }
-        XCTAssertEqual(throws_, 20, "every ball is thrown in one area; no ten-ball stop")
+        XCTAssertEqual(thrown, 20)
         XCTAssertEqual(value.ballsRemaining, 0)
         XCTAssertEqual(value.phase, .finished)
-        XCTAssertEqual(value.visited, [.plains])
-        XCTAssertNil(value.pendingAreaOptions)
-    }
-
-    func testLastBallAfterTravelEndsTheTrip() throws {
-        let catalog = try catalog()
-        var value = try session()
-        value.ballsRemaining = 1
-        try value.travel(to: .lake, catalog: catalog)
-        try value.act(.ball)
-        if value.phase == .replacement { try value.resolveCatch(replace: true) }
-        if value.phase == .between { try value.continueJourney(catalog: catalog) }
-        XCTAssertEqual(value.phase, .finished)
-        XCTAssertThrowsError(try value.travel(to: .cave, catalog: catalog))
+        XCTAssertLessThanOrEqual(value.visited.count, 3)
     }
 
     func testVersionThreeSaveWaitingForCandidatesMigrates() throws {
@@ -1022,8 +1104,9 @@ final class SafariTravelTests: XCTestCase {
         XCTAssertEqual(value.ballsRemaining, 10)
         XCTAssertEqual(value.carried, legacy.carried, "the kept Pokémon survives")
         XCTAssertTrue(value.shouldAdvanceAutomatically == false, "a deliberate escape still pauses")
+        XCTAssertEqual(value.visited, [legacy.area], "an older trip restarts the three-area count from its current area")
         try value.validate(catalog: catalog)
-        try value.travel(to: .dojo, catalog: catalog)
+        try value.continueJourney(catalog: catalog)
         XCTAssertEqual(value.phase, .encounter)
 
         var future = legacy; future.areaRulesVersion = SafariSession.currentAreaRulesVersion + 1

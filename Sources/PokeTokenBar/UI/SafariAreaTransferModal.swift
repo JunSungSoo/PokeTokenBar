@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// Cancellable picker over every other Safari area, each shown with its representative Pokémon.
+/// Next-area picker shown after an area's tenth encounter, each area shown with its representative Pokémon.
 @MainActor
 struct SafariAreaTransferModal: View {
     let options: [SafariArea]
     let catalog: SafariCatalog?
     let language: AppLanguage
-    let warnsAboutFleeing: Bool
     let confirm: (SafariArea) -> Void
-    let cancel: () -> Void
+    /// The overlay covers the window's own Finish button, which must stay reachable.
+    let finish: () -> Void
     @State private var selected: SafariArea?
     private var l: L { L(language) }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
@@ -17,8 +17,8 @@ struct SafariAreaTransferModal: View {
             Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture { }
             VStack(spacing: 12) {
                 Text(l.safariTravelTitle).font(.headline)
+                Text(l.safariAreaFinishedMessage).multilineTextAlignment(.center)
                 Text(l.safariTravelChooseMessage).multilineTextAlignment(.center)
-                if warnsAboutFleeing { Text(l.safariTravelFleeNote).font(.caption).foregroundStyle(.orange) }
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(options, id: \.self) { area in
                         VStack(spacing: 4) {
@@ -40,7 +40,7 @@ struct SafariAreaTransferModal: View {
                     }
                 }
                 HStack(spacing: 12) {
-                    SafariFinishButton(title: l.cancel, enabled: true, identifier: "safari-travel-cancel", action: cancel).fixedSize()
+                    SafariFinishButton(title: l.quit, enabled: true, identifier: "safari-picker-finish", action: finish).fixedSize()
                     SafariFinishButton(title: l.safariTravelButton, enabled: selected != nil, identifier: "safari-travel-confirm") {
                         if let selected { confirm(selected) }
                     }.fixedSize()

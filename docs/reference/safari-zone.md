@@ -6,14 +6,16 @@ from the Bag even when no tickets remain.
 
 Choose a starting area from eleven text cards with a representative Pokémon. The
 fixed roster contains 228 Gen I–V species, using final evolutions plus Pikachu.
-Explore with 20 Safari Balls; using all of them finishes the trip. The Change area
-button (left of Finish) moves to any of the other ten areas at any time, revisits
-included, and never costs a ball. During an encounter the wild Pokémon flees first.
-The picker shows each area's representative; nothing moves until Confirm, and
-Cancel closes it. The button is unavailable during capture playback, the keep/replace
-choice and after the trip ends. The encounter count restarts in each area. Trips saved
-under the older two-area rules (area rules version 4, 2026-11-18) drop any pending
-three-candidate prompt and per-area count and continue with their balls and catches.
+Explore with 20 Safari Balls; using all of them finishes the trip. Each area allows ten
+encounters (every wild Pokémon that appears counts, whether it is caught, flees or you
+run). After an area's tenth encounter ends, a picker of every unvisited area opens by
+itself and cannot be dismissed; nothing moves until Confirm, and the new area's first
+Pokémon appears at once without using a ball. A trip covers three areas (30 encounters):
+the tenth encounter in the third area finishes it. Running out of balls finishes the trip
+first, and the keep/replace choice is made before the picker opens. The window shows
+"Area n/3 · Encounter k/10", and Finish stays available. Trips saved under earlier rules
+(area rules version 4 or older) restart the three-area count from their current area and
+keep their balls, catches and phase.
 The same species cannot appear in consecutive encounters, including after a restart.
 
 Every area has a type-matched legendary or mythical encounter. Each eligible legendary/mythical

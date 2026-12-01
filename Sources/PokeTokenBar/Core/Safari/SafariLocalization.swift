@@ -9,8 +9,15 @@ extension L {
     var safariTravelChooseMessage: String { t("어느 지역으로 갈까요?", "Where would you like to go?", "どのエリアへ行きますか？", "¿A qué zona quieres ir?", "Où voulez-vous aller ?", "Para qual área quer ir?", "Wohin möchtest du gehen?", "Куда отправимся?") }
     var safariTravelTitle: String { t("지역 이동", "Change area", "エリア移動", "Cambiar de zona", "Changer de zone", "Mudar de área", "Gebiet wechseln", "Сменить зону") }
     var safariTravelButton: String { safariTravelTitle }
+    var safariAreaFinishedMessage: String {
+        let count = SafariSession.encountersPerArea
+        return t("이 지역에서 \(count)마리를 만났어요.", "You have met \(count) Pokémon in this area.", "このエリアで\(count)匹に出会いました。", "Ya encontraste \(count) Pokémon en esta zona.", "Vous avez rencontré \(count) Pokémon dans cette zone.", "Você encontrou \(count) Pokémon nesta área.", "Du hast in diesem Gebiet \(count) Pokémon getroffen.", "В этой зоне вы встретили \(count) покемонов.")
+    }
+    func safariProgress(area: Int, encounter: Int) -> String {
+        let areas = SafariSession.maxAreas, encounters = SafariSession.encountersPerArea
+        return t("지역 \(area)/\(areas) · 조우 \(encounter)/\(encounters)", "Area \(area)/\(areas) · Encounter \(encounter)/\(encounters)", "エリア \(area)/\(areas)・遭遇 \(encounter)/\(encounters)", "Zona \(area)/\(areas) · Encuentro \(encounter)/\(encounters)", "Zone \(area)/\(areas) · Rencontre \(encounter)/\(encounters)", "Área \(area)/\(areas) · Encontro \(encounter)/\(encounters)", "Gebiet \(area)/\(areas) · Begegnung \(encounter)/\(encounters)", "Зона \(area)/\(areas) · Встреча \(encounter)/\(encounters)")
+    }
     var safariTravelSelect: String { t("선택", "Select", "選択", "Elegir", "Choisir", "Escolher", "Wählen", "Выбрать") }
-    var safariTravelFleeNote: String { t("마주친 포켓몬은 도망칩니다.", "The Pokémon you are facing will flee.", "出会っているポケモンは逃げてしまいます。", "El Pokémon que tienes delante huirá.", "Le Pokémon rencontré va s’enfuir.", "O Pokémon que você encontrou vai fugir.", "Das Pokémon vor dir wird fliehen.", "Встреченный покемон убежит.") }
     func safariTravelMessage(_ area: SafariArea) -> String {
         let name = safariArea(area)
         return t("다음 지역은 \(name) 입니다.", "The next area is \(name).", "次のエリアは\(name)です。", "La siguiente zona es \(name).", "La prochaine zone est \(name).", "A próxima área é \(name).", "Das nächste Gebiet ist \(name).", "Следующая зона: \(name).")
@@ -40,7 +47,6 @@ extension L {
     var safariFinish: String { t("탐험이 종료되었습니다.", "Your Safari has ended.", "探索が終了しました。", "Safari terminado.", "Le Safari est terminé.", "Safari encerrado.", "Deine Safari ist beendet.", "Сафари завершено.") }
     var safariSaveHint: String { t("진행상황은 자동 저장됩니다. 앱을 다시 실행하면 가방에서 이어갈 수 있어요.", "Progress saves automatically. Resume from the Bag after restarting the app.", "自動保存されます。アプリ再起動後もバッグから再開できます。", "Se guarda automáticamente. Continúa desde la Bolsa.", "Sauvegarde automatique. Reprenez depuis le Sac.", "Salvo automaticamente. Continue pela Bolsa.", "Automatisch gespeichert. Über den Beutel fortsetzen.", "Прогресс сохраняется. Продолжите из Сумки.") }
     var safariBalls: String { t("남은 볼", "Balls left", "残りのボール", "Bolas restantes", "Balls restantes", "Bolas restantes", "Übrige Bälle", "Осталось болов") }
-    var safariEncounters: String { t("조우", "Encounters", "遭遇", "Encuentros", "Rencontres", "Encontros", "Begegnungen", "Встречи") }
     var safariTurns: String { t("턴", "Turn", "ターン", "Turno", "Tour", "Turno", "Runde", "Ход") }
     func safariArea(_ area: SafariArea) -> String {
         switch area {

@@ -20,9 +20,10 @@ read_when:
   area button would have set `choosingArea` with no picker shown, disabling the whole window.
 - **Why tests missed it:** the earlier test checked a button inside the overlay, outside that
   container; no test read Finish's state during the replacement choice.
-- Guard: both buttons also use SwiftUI `.disabled(...)`, and the travel action re-checks
-  `canTravel`. `testTravelButtonOpensAllOtherAreasAndMovesOnlyOnConfirm` asserts both are disabled
-  during the replacement choice (each fails without its modifier).
+- Guard: Finish also uses SwiftUI `.disabled(...)`. The free travel button was removed in area rules
+  version 5 (2026-12-01); `testTenthEncounterOpensAreaChoiceWithoutCancelAndMovesOnConfirm` now asserts
+  Finish is disabled during the replacement choice. The next-area picker covers the window, so it
+  carries its own Finish button (`safari-picker-finish`).
 
 ## A timer must not swap controls under the cursor
 

@@ -82,7 +82,10 @@ struct SafariPokemon: Codable, Sendable, Equatable, Identifiable {
 struct SafariSession: Codable, Sendable, Equatable, Identifiable {
     /// Bound for `areaBalls` in saves written before free travel; new trips no longer count it.
     static let legacyAreaBalls = 10
-    static let currentAreaRulesVersion = 4
+    static let currentAreaRulesVersion = 5
+    static let encountersPerArea = 10
+    /// The starting area plus two chosen moves.
+    static let maxAreas = 3
     let id: String
     let startedAt: Date
     var randomState: UInt64
@@ -107,8 +110,12 @@ struct SafariSession: Codable, Sendable, Equatable, Identifiable {
     var claimed = false
     var shinyDenominator: UInt64
     /// A deliberate player escape pauses exploration, including after an app restart.
-    var shouldAdvanceAutomatically: Bool { phase == .between && !notices.contains(.ran) }
-    var travelDestinations: [SafariArea] { SafariArea.allCases.filter { $0 != area } }
+    var shouldAdvanceAutomatically: Bool { phase == .between && !notices.contains(.ran) && !needsAreaChoice }
+    /// Derived from the saved counts, so a restart shows the same choice again.
+    var needsAreaChoice: Bool {
+        phase == .between && ballsRemaining > 0 && encounters >= Self.encountersPerArea && visited.count < Self.maxAreas
+    }
+    var nextAreaOptions: [SafariArea] { SafariArea.allCases.filter { !visited.contains($0) } }
     /// The next ordinary response is forced to flee on turn five; capture still wins first.
     var displayedFleeChance: Double { turn >= 4 ? 100:fleeChance }
     var captureOdds: SafariCaptureOdds {
@@ -135,8 +142,8 @@ struct SafariSession: Codable, Sendable, Equatable, Identifiable {
     private mutating func roll() -> Double { Double(next() >> 11) / 9_007_199_254_740_992 }
 
     mutating func continueJourney(catalog: SafariCatalog) throws {
-        guard phase == .between else { throw SafariError.invalidAction }
-        if ballsRemaining == 0 { finish(); return }
+        guard phase == .between, !needsAreaChoice else { throw SafariError.invalidAction }
+        if ballsRemaining == 0 || encounters >= Self.encountersPerArea { finish(); return }
         let gate = roll(), index = next()
         // wild retains the last encounter across Run/catch, area confirmation and
         // save reloads. Exclude that species, rather than the Pokémon being carried.
@@ -148,18 +155,15 @@ struct SafariSession: Codable, Sendable, Equatable, Identifiable {
         let nature = PokemonNature.allCases[Int(next() % UInt64(PokemonNature.allCases.count))]
         let shiny = next() % shinyDenominator == 0
         wild = SafariPokemon(species: species, profile: profile, nature: nature, shiny: shiny)
-        turn = 0; catchModifier = 0; fleeModifier = 0; lastCapture = nil; encounters = encounters < Int.max ? encounters + 1:encounters
+        turn = 0; catchModifier = 0; fleeModifier = 0; lastCapture = nil; encounters += 1
         notices = [.appeared]; phase = .encounter
     }
 
-    /// Leaves the current encounter (the wild Pokémon flees, no ball is used) and meets the new area's first Pokémon.
-    mutating func travel(to destination: SafariArea, catalog: SafariCatalog) throws {
-        guard phase == .encounter || phase == .between, destination != area, ballsRemaining > 0 else {
-            throw SafariError.invalidAction
-        }
-        endEncounter()
+    /// After an area's tenth encounter, moves to an unvisited area and meets its first Pokémon.
+    mutating func chooseNextArea(_ destination: SafariArea, catalog: SafariCatalog) throws {
+        guard needsAreaChoice, nextAreaOptions.contains(destination) else { throw SafariError.invalidAction }
         area = destination
-        if !visited.contains(destination) { visited.append(destination) }
+        visited.append(destination)
         encounters = 0
         try continueJourney(catalog: catalog)
     }
@@ -205,27 +209,28 @@ struct SafariSession: Codable, Sendable, Equatable, Identifiable {
         phase = .finished; wild = nil; pendingCatch = nil; pendingArea = nil; pendingAreaOptions = nil
         catchModifier = 0; fleeModifier = 0; notices = [.ended]
     }
-    /// Older trips drop their area prompt and per-area count; catches, balls and phase are kept.
+    /// Older trips restart the three-area count from their current area; catches, balls and phase are kept.
     mutating func migrateAreaRules() {
         guard (areaRulesVersion ?? 0) < Self.currentAreaRulesVersion else { return }
         pendingArea = nil; pendingAreaOptions = nil; areaBalls = 0
+        visited = [area]; encounters = min(encounters, Self.encountersPerArea)
         areaRulesVersion = Self.currentAreaRulesVersion
     }
 
     /// External saves may not bypass limits or inject a species outside the fixed catalog.
     func validate(catalog: SafariCatalog) throws {
         guard !id.isEmpty,
-              (1...SafariArea.allCases.count).contains(visited.count), visited.contains(area),
+              (1...Self.maxAreas).contains(visited.count), visited.contains(area),
               areaRulesVersion == nil || areaRulesVersion == Self.currentAreaRulesVersion,
               Set(visited).count == visited.count,
               (0...20).contains(ballsRemaining),
-              (0...Self.legacyAreaBalls).contains(areaBalls), encounters >= 0, (0...5).contains(turn),
+              (0...Self.legacyAreaBalls).contains(areaBalls), (0...Self.encountersPerArea).contains(encounters), (0...5).contains(turn),
               catchModifier.isFinite, fleeModifier.isFinite,
               (-25...25).contains(catchModifier), (-50...50).contains(fleeModifier),
               shinyDenominator > 0, (registeredSpeciesCount ?? 0) >= 0, lastCapture?.isValid != false,
               phase != .replacement || pendingCatch != nil,
               pendingArea == nil, pendingAreaOptions == nil,
-              phase != .encounter || (wild != nil && turn < 5 && ballsRemaining > 0),
+              phase != .encounter || (wild != nil && turn < 5 && ballsRemaining > 0 && encounters >= 1),
               [wild, carried, pendingCatch].compactMap({ $0 }).allSatisfy({ pokemon in
                   catalog.species.contains(pokemon.species) && pokemon.profile.level == 100
               }) else { throw SafariError.invalidSave }

@@ -113,7 +113,6 @@ struct SafariView: View {
     @State private var music: BattleMusicPlayer?
     @State private var audio = BattleAudioSettings(defaults: .standard)
     @State private var inputGuard = SafariInputGuard()
-    @State private var choosingArea = false
     private var l: L { store.l }
 
     var body: some View {
@@ -124,17 +123,15 @@ struct SafariView: View {
         }
         .padding(14).frame(width: 660, height: 620)
         .background(Color(nsColor: .windowBackgroundColor))
-        .disabled(choosingArea)
+        .disabled(awaitingAreaChoice)
         .overlay {
-            if choosingArea, let session = store.safariSession, canTravel(session) {
-                SafariAreaTransferModal(options: session.travelDestinations, catalog: catalog, language: store.language,
-                                        warnsAboutFleeing: session.phase == .encounter,
+            if awaitingAreaChoice, let session = store.safariSession {
+                SafariAreaTransferModal(options: session.nextAreaOptions, catalog: catalog, language: store.language,
                                         confirm: { destination in
-                                            choosingArea = false
                                             guard let catalog else { return }
-                                            perform { try store.safariTravel(to: destination, catalog: catalog) }
+                                            perform { try store.safariChooseArea(destination, catalog: catalog) }
                                         },
-                                        cancel: { choosingArea = false })
+                                        finish: finishTrip)
             }
         }
         .task {
@@ -178,7 +175,8 @@ struct SafariView: View {
                 Text(l.safariArea(session.area)).font(.headline)
                 Spacer()
                 Text("\(l.safariBalls): \(session.ballsRemaining)")
-                Text("\(l.safariEncounters): \(session.encounters)")
+                Text(l.safariProgress(area: session.visited.count, encounter: session.encounters))
+                    .accessibilityIdentifier("safari-progress")
             }.font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
             battlefield(session)
             VStack(alignment: .leading, spacing: 3) {
@@ -225,23 +223,14 @@ struct SafariView: View {
             HStack {
                 Text(l.safariSaveHint).font(.caption2).foregroundStyle(.secondary)
                 Spacer()
-                // The container's environment overrides a native button's own flag, so disable through SwiftUI too.
-                SafariFinishButton(title: l.safariTravelButton, enabled: canTravel(session), identifier: "safari-travel") {
-                    if canTravel(session) { choosingArea = true }
-                }.fixedSize().disabled(!canTravel(session))
-                SafariFinishButton(title:l.quit,enabled:!busy && session.phase != .replacement) {
-                    do {
-                        try store.finishAndDismissSafari()
-                        SafariWindowController.shared.window?.performClose(nil)
-                    } catch { self.error = l.userFacingError(error) }
-                }.fixedSize().disabled(busy || session.phase == .replacement)
+                SafariFinishButton(title:l.quit,enabled:!busy && session.phase != .replacement, action: finishTrip)
+                    .fixedSize().disabled(busy || session.phase == .replacement)
             }
         }
-        // Re-armed when the picker closes, so cancelling it resumes the automatic advance.
-        .task(id: "\(session.phase.rawValue)-\(choosingArea)") {
+        .task(id: "\(session.phase.rawValue)-\(session.encounters)") {
             guard session.shouldAdvanceAutomatically else { return }
             do { try await Task.sleep(for: .milliseconds(1200)) } catch { return }
-            guard !Task.isCancelled, !busy, !choosingArea,
+            guard !Task.isCancelled, !busy,
                   store.safariSession?.id == session.id, store.safariSession?.shouldAdvanceAutomatically == true,
                   let catalog else { return }
             perform { try store.safariContinue(catalog: catalog) }
@@ -284,9 +273,15 @@ struct SafariView: View {
             }.frame(maxWidth:.infinity,minHeight:54)
         }.buttonStyle(.bordered).accessibilityIdentifier("safari-action-" + action.rawValue)
     }
-    /// Travel waits for capture playback and never interrupts the replacement choice or a finished trip.
-    private func canTravel(_ session: SafariSession) -> Bool {
-        !busy && playbackSession == nil && (session.phase == .encounter || session.phase == .between) && session.ballsRemaining > 0
+    private func finishTrip() {
+        do {
+            try store.finishAndDismissSafari()
+            SafariWindowController.shared.window?.performClose(nil)
+        } catch { self.error = l.userFacingError(error) }
+    }
+    /// The capture animation finishes before the next-area choice covers the field.
+    private var awaitingAreaChoice: Bool {
+        !busy && playbackSession == nil && store.safariSession?.needsAreaChoice == true
     }
     private func name(_ pokemon: SafariPokemon) -> String {
         BattleTextCatalog.shared.speciesName(pokemon.species.id, language: store.language) + (pokemon.shiny ? " ✨" : "")
