@@ -185,13 +185,14 @@ enum ItemKind: String, Codable, Sendable, CaseIterable {
     case redMaple
     case safariTicket
     case shinyCharm
+    case shinyMedicine
 
     /// PokéAPI 아이템 스프라이트 파일명(.../sprites/items/{name}.png). nil = 스프라이트 없음(이모지 폴백만).
     var spriteName: String? {
         switch self {
         case .rareCandy: return "rare-candy"
         case .mint: return nil   // PokéAPI 에 민트 스프라이트 없음(8세대 아이템) → 이모지 폴백
-        case .redMaple, .safariTicket: return nil
+        case .redMaple, .safariTicket, .shinyMedicine: return nil
         case .shinyCharm: return "shiny-charm"
         }
     }
@@ -203,6 +204,7 @@ enum ItemKind: String, Codable, Sendable, CaseIterable {
         case .redMaple: return "🍁"
         case .safariTicket: return "🎟️"
         case .shinyCharm: return "✨"
+        case .shinyMedicine: return "💊"
         }
     }
     /// 상점 판매가(재화 = 사용한 토큰). nil = 상점 미판매.
@@ -212,15 +214,21 @@ enum ItemKind: String, Codable, Sendable, CaseIterable {
         case .mint, .redMaple: return Mint.price
         case .safariTicket: return 250_000_000
         case .shinyCharm: return ShinyCharm.price
+        case .shinyMedicine: return ShinyMedicine.price
         }
     }
     /// 보유형(패시브) 아이템 — 소비하지 않고 보유하는 동안 상시 효과. 1회 구매(재구매 불가), 가방엔 "적용 중" 표시.
     var isPassive: Bool {
         switch self {
-        case .rareCandy, .mint, .redMaple, .safariTicket: return false
+        case .rareCandy, .mint, .redMaple, .safariTicket, .shinyMedicine: return false
         case .shinyCharm: return true
         }
     }
+}
+
+enum ShinyMedicine {
+    static let price = 1_500_000_000
+    static let requiredGraduates = 150
 }
 
 /// 이상한 사탕 밸런스 상수.

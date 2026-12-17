@@ -173,7 +173,12 @@ final class CompanionStore {
 
     /// 상점 표시·결제에 쓰는 실제 가격 — 기본가 × 상점 난이도. 미판매면 nil.
     func price(of kind: ItemKind) -> Int? {
-        kind == .safariTicket ? kind.shopPrice : kind.shopPrice.map { PokemonBalance.scaled($0, by: shopDifficulty) }
+        switch kind {
+        case .safariTicket, .shinyMedicine:
+            return kind.shopPrice
+        default:
+            return kind.shopPrice.map { PokemonBalance.scaled($0, by: shopDifficulty) }
+        }
     }
 
     /// 알을 포함한 상점 한 줄의 실제 가격.
@@ -1334,6 +1339,37 @@ final class CompanionStore {
         return true
     }
 
+    var shinyMedicineGraduationCount: Int { state.dex.lazy.filter { !$0.isReleased }.count }
+    var meetsShinyMedicineRequirement: Bool {
+        shinyMedicineGraduationCount >= ShinyMedicine.requiredGraduates
+    }
+
+    var shinyMedicineTargets: [DexEntry] { championShinyTargets }
+
+    @discardableResult
+    func useShinyMedicine(entryID: String) -> Bool {
+        let count = itemCount(.shinyMedicine)
+        guard count > 0,
+              let index = state.dex.firstIndex(where: { $0.id == entryID && !$0.isReleased && !$0.isShiny }) else {
+            return false
+        }
+        var next = state
+        next.dex[index].isShiny = true
+        next.inventory[ItemKind.shinyMedicine.rawValue] = count - 1
+        return commitShinyMedicine(next)
+    }
+
+    private func commitShinyMedicine(_ next: CompanionState) -> Bool {
+        do {
+            try JSONEncoder().encode(next).write(to: fileURL, options: .atomic)
+            state = next
+            refreshRepresentativeSubject()
+            return true
+        } catch {
+            return false
+        }
+    }
+
     // MARK: 상점 (재화 = 사용한 토큰)
 
     /// Spendable currency includes challenge receipts; lifetime usage/growth remain unchanged.
@@ -1387,7 +1423,7 @@ final class CompanionStore {
 
     /// 구매 가능 — 잔액이 그 아이템 가격 이상(상점 미판매면 false). 활성/알 무관(재고는 미리 쌓아둘 수 있음).
     func canBuy(_ kind: ItemKind) -> Bool {
-        guard let price = price(of: kind) else { return false }
+        guard let price = price(of: kind), kind != .shinyMedicine || meetsShinyMedicineRequirement else { return false }
         if kind.isPassive && itemCount(kind) > 0 { return false }   // 보유형은 1회만(재구매 불가)
         return availableTokens >= price
     }
@@ -1404,6 +1440,12 @@ final class CompanionStore {
     @discardableResult
     func buy(_ kind: ItemKind, count: Int = 1) -> Bool {
         guard count >= 1, count <= maxBuyCount(kind), let price = price(of: kind) else { return false }
+        if kind == .shinyMedicine {
+            var next = state
+            next.spentTokens += price * count
+            next.inventory[kind.rawValue, default: 0] += count
+            return commitShinyMedicine(next)
+        }
         state.spentTokens += price * count
         state.inventory[kind.rawValue, default: 0] += count
         save()

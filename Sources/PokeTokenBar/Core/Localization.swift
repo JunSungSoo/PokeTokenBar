@@ -1943,6 +1943,8 @@ struct L {
         case .mint:      return t("민트", "Mint", "ミント", "Menta", "Menthe", "Menta", "Minze", "Мята")
         case .safariTicket: return safariTitle + " " + safariTicketLabel
         case .redMaple: return t("붉은 단풍","Red Maple","赤いもみじ","Arce rojo","Érable rouge","Bordo vermelho","Rotes Ahornblatt","Красный клён")
+        case .shinyMedicine: return t("반짝이는 약", "Shiny Medicine", "きらめくくすり", "Medicina Brillante",
+                                      "Potion Scintillante", "Remédio Brilhante", "Funkelmedizin", "Сияющее лекарство")
         case .shinyCharm: return t("이로치 부적", "Shiny Charm", "ひかるおまもり", "Amuleto Iris", "Charme Chroma", "Amuleto Shiny", "Schillerpin", "Шайни-талисман")
         }
     }
@@ -1971,6 +1973,11 @@ struct L {
             return safariTicketDescription
         case .redMaple:
             return t("선택한 포켓몬의 종족값을 랜덤하게 변경해요.","Randomizes the selected Pokémon’s individual stats.","選んだポケモンの個体値をランダムに変更します。","Cambia al azar los valores individuales del Pokémon elegido.","Modifie aléatoirement les valeurs individuelles du Pokémon choisi.","Altera aleatoriamente os valores individuais do Pokémon escolhido.","Würfelt die individuellen Werte des gewählten Pokémon neu.","Случайно меняет индивидуальные значения выбранного покемона.")
+        case .shinyMedicine:
+            return t("이걸 먹은 포켓몬의 색깔이..?!", "What happens to a Pokémon’s color if it takes this?!",
+                     "これを飲んだポケモンの色が…⁉", "¡¿Qué le pasará al color del Pokémon que la tome?!",
+                     "Qu’arrive-t-il à la couleur du Pokémon qui la prend ?!", "O que será que acontece com a cor do Pokémon que tomar isto?!",
+                     "Was passiert wohl mit der Farbe eines Pokémon, das dies einnimmt?!", "Что же станет с цветом покемона, который это примет?!")
         case .shinyCharm:
             return t("보유하면 이로치 포켓몬이 태어날 확률이 올라가요.",
                      "While owned, raises the chance of hatching a shiny.",
@@ -1988,6 +1995,27 @@ struct L {
     var redMapleChoose:String {t("졸업한 포켓몬을 선택해 주세요.","Choose a graduated Pokémon.","育成を完了したポケモンを選んでください。","Elige un Pokémon graduado.","Choisissez un Pokémon diplômé.","Escolha um Pokémon formado.","Wähle ein fertig aufgezogenes Pokémon.","Выберите выращенного покемона.")}
     var redMapleEmpty:String {t("사용 가능한 졸업 포켓몬이 없어요.","No eligible graduated Pokémon.","対象の育成済みポケモンがいません。","No hay Pokémon graduados disponibles.","Aucun Pokémon diplômé disponible.","Nenhum Pokémon formado disponível.","Keine geeigneten fertig aufgezogenen Pokémon.","Нет подходящих выращенных покемонов.")}
     var redMapleApplied:String {t("스탯의 별을 다시 설정했어요.","Stat stars have been rerolled.","能力の星を再抽選しました。","Se han sorteado las estrellas.","Les étoiles ont été relancées.","As estrelas foram sorteadas.","Die Sterne wurden neu gewürfelt.","Звёзды характеристик обновлены.")}
+
+    func shinyMedicineRequirement(_ graduated: Int) -> String {
+        let progress = "\(graduated)/\(ShinyMedicine.requiredGraduates)"
+        return t("졸업한 포켓몬 150마리부터 구매 가능 · \(progress)", "Purchase unlocks at 150 graduates · \(progress)",
+                 "育成済みポケモン150匹で購入可能 · \(progress)", "Se desbloquea con 150 Pokémon graduados · \(progress)",
+                 "Achat disponible après 150 Pokémon élevés · \(progress)", "Compra liberada com 150 Pokémon formados · \(progress)",
+                 "Ab 150 fertig trainierten Pokémon verfügbar · \(progress)", "Покупка доступна после полной тренировки 150 покемонов · \(progress)")
+    }
+    var shinyMedicineChoose: String {
+        t("이로치로 바꿀 포켓몬을 선택해 주세요.", "Choose a Pokémon to make Shiny.", "色違いにするポケモンを選んでください。",
+          "Elige un Pokémon para volverlo variocolor.", "Choisis un Pokémon à rendre chromatique.", "Escolha um Pokémon para torná-lo Shiny.",
+          "Wähle ein Pokémon, das schillernd werden soll.", "Выберите покемона, которого хотите сделать шайни.")
+    }
+    var shinyMedicineApplied: String {
+        t("이로치로 바뀌었어요.", "Your Pokémon is now Shiny.", "色違いになりました。", "Tu Pokémon ahora es variocolor.",
+          "Ton Pokémon est maintenant chromatique.", "Seu Pokémon agora é Shiny.", "Dein Pokémon ist jetzt schillernd.", "Ваш покемон теперь шайни.")
+    }
+    var itemUseFailed: String {
+        t("아이템을 사용하지 못했어요.", "Couldn’t use the item.", "道具を使えませんでした。", "No se pudo usar el objeto.",
+          "Impossible d’utiliser l’objet.", "Não foi possível usar o item.", "Das Item konnte nicht verwendet werden.", "Не удалось применить предмет.")
+    }
 
     // MARK: 상점 (재화 = 사용한 토큰)
     var shop: String { t("상점", "Shop", "ショップ", "Tienda", "Boutique", "Loja", "Laden", "Магазин") }

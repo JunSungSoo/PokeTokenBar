@@ -111,6 +111,7 @@ private struct ItemCard: View {
         case .mint:      return store.canUseMint
         case .redMaple: return store.canUseRedMaple
         case .safariTicket: return store.canEnterSafari
+        case .shinyMedicine: return count > 0 && !store.shinyMedicineTargets.isEmpty
         case .shinyCharm: return false   // 보유형 — 사용 개념 없음(상시 효과)
         }
     }
@@ -120,6 +121,7 @@ private struct ItemCard: View {
         case .rareCandy: return "+\(TokenFormatter.compact(selectedCandyCount * RareCandy.xp)) XP"
         case .mint:      return l.mintEffectHint
         case .redMaple: return l.redMapleHint
+        case .shinyMedicine: return l.shinyMedicineChoose
         case .safariTicket: return l.safariTicketDescription
         case .shinyCharm: return l.shinyCharmEffectHint
         }
@@ -128,7 +130,7 @@ private struct ItemCard: View {
         switch kind {
         case .rareCandy: _ = store.useRareCandy(count: selectedCandyCount)
         case .mint:      _ = store.useMint()
-        case .redMaple: RedMapleWindowController.shared.show(store:store)
+        case .redMaple, .shinyMedicine: PokemonItemWindowController.shared.show(store: store, kind: kind)
         case .safariTicket: SafariWindowController.shared.show(store: store)
         case .shinyCharm: break   // 보유형 — 사용 동작 없음
         }
@@ -142,12 +144,12 @@ private struct ItemCard: View {
                 Button(store.safariSession == nil ? l.useItem : l.safariResume) { SafariWindowController.shared.show(store: store) }
                     .buttonStyle(.borderedProminent).disabled(!canUse)
             }
-        } else if kind == .redMaple {
+        } else if kind == .redMaple || kind == .shinyMedicine {
             HStack {
-                Text(store.redMapleTargets.isEmpty ? l.redMapleEmpty:l.redMapleHint)
+                Text(canUse ? effectHint(l) : (kind == .redMaple ? l.redMapleEmpty : l.useNeedsPokemon))
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
-                Button(l.useItem) { RedMapleWindowController.shared.show(store:store) }
+                Button(l.useItem) { performUse() }
                     .buttonStyle(.bordered).controlSize(.small).disabled(!canUse)
             }
         } else if kind.isPassive {

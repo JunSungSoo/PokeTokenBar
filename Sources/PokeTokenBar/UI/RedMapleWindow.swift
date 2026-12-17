@@ -3,50 +3,74 @@ import SwiftUI
 
 /// A standalone window survives dismissal of the transient menu-bar popover.
 @MainActor
-final class RedMapleWindowController: NSObject, NSWindowDelegate {
-    static let shared=RedMapleWindowController()
-    private var window:NSWindow?
-    func show(store:CompanionStore) {
-        if let window { window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true);return }
-        let window=NSWindow(contentRect:NSRect(x:0,y:0,width:500,height:560),
-            styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
-        window.title=store.l.itemName(.redMaple)
-        window.isReleasedWhenClosed=false
-        window.delegate=self
-        window.contentViewController=NSHostingController(rootView:RedMapleSelectionView(store:store))
-        self.window=window
-        window.center();window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
+final class PokemonItemWindowController: NSObject, NSWindowDelegate {
+    static let shared=PokemonItemWindowController()
+    private var windows: [ItemKind: NSWindow] = [:]
+
+    func show(store: CompanionStore, kind: ItemKind) {
+        if let window = windows[kind] {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 560),
+            styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        window.title = store.l.itemName(kind)
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.contentViewController = NSHostingController(rootView: PokemonItemSelectionView(store: store, kind: kind))
+        windows[kind] = window
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
-    func windowWillClose(_ notification:Notification) { window=nil }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow,
+              let kind = windows.first(where: { $0.value === window })?.key else { return }
+        windows.removeValue(forKey: kind)
+    }
 }
 
 @MainActor
-struct RedMapleSelectionView:View {
+struct PokemonItemSelectionView:View {
     let store:CompanionStore
-    @State private var selectedID:String?
-    @State private var applied=false
+    let kind: ItemKind
+    @State private var selectedID: String?
+    @State private var result: Bool?
+
+    private var isShinyMedicine: Bool { kind == .shinyMedicine }
+    private var targets: [DexEntry] { isShinyMedicine ? store.shinyMedicineTargets : store.redMapleTargets }
+    private var accessibilityPrefix: String { isShinyMedicine ? "shiny-medicine" : "red-maple" }
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
             HStack(spacing:10) {
-                ItemIconView(kind:.redMaple)
+                ItemIconView(kind: kind)
                 VStack(alignment:.leading,spacing:4) {
-                    Text(store.l.redMapleChoose).font(.headline)
-                    Text(store.l.redMapleHint).font(.caption).foregroundStyle(.secondary)
+                    Text(isShinyMedicine ? store.l.shinyMedicineChoose : store.l.redMapleChoose).font(.headline)
+                    if !isShinyMedicine {
+                        Text(store.l.redMapleHint).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
-                Text("×\(store.itemCount(.redMaple))").monospacedDigit()
+                Text("×\(store.itemCount(kind))").monospacedDigit()
             }
             ScrollView {
                 LazyVStack(spacing:8) {
-                    if store.redMapleTargets.isEmpty { Text(store.l.redMapleEmpty).padding() }
-                    ForEach(store.redMapleTargets) { entry in
+                    if targets.isEmpty { Text(isShinyMedicine ? store.l.useNeedsPokemon : store.l.redMapleEmpty).padding() }
+                    ForEach(targets) { entry in
                         Button {
-                            selectedID=entry.id;applied=false
+                            selectedID = entry.id
+                            result = nil
                         } label: {
                             HStack(spacing:10) {
                                 SpriteView(speciesID:entry.finalID,size:52,animated:true,shiny:entry.isShiny,form:entry.form)
                                 VStack(alignment:.leading,spacing:5) {
                                     Text(BattleTextCatalog.shared.speciesName(entry.finalID,language:store.language)).font(.headline)
+                                    if isShinyMedicine, let caughtAt = entry.caughtAt {
+                                        Text(caughtAt.formatted(date: .abbreviated, time: .standard))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
                                     if let profile=entry.profile {
                                         Text(PokemonStatCalculator.order.map { stat in
                                             store.l.statLabel(stat)+" "+PokemonStatGrade.label(iv:profile.ivs[stat])
@@ -62,20 +86,24 @@ struct RedMapleSelectionView:View {
                             .padding(10).frame(maxWidth:.infinity,alignment:.leading)
                             .background(selectedID == entry.id ? Color.accentColor.opacity(0.14):Color.secondary.opacity(0.06))
                             .clipShape(RoundedRectangle(cornerRadius:10))
-                        }.buttonStyle(.plain).accessibilityIdentifier("red-maple-target-"+entry.id)
+                        }.buttonStyle(.plain).accessibilityIdentifier(accessibilityPrefix + "-target-" + entry.id)
                     }
                 }.reservesScrollerLane()
             }
             Divider()
             HStack {
-                if applied { Text(store.l.redMapleApplied).font(.caption).foregroundStyle(.green) }
+                if let result {
+                    Text(result ? (isShinyMedicine ? store.l.shinyMedicineApplied : store.l.redMapleApplied) : store.l.itemUseFailed)
+                        .font(.caption).foregroundStyle(result ? .green : .red)
+                }
                 Spacer()
                 Button(store.l.useItem) {
-                    if let selectedID { applied=store.useRedMaple(entryID:selectedID) }
+                    guard let selectedID else { return }
+                    result = isShinyMedicine ? store.useShinyMedicine(entryID: selectedID) : store.useRedMaple(entryID: selectedID)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!store.canUseRedMaple || !store.redMapleTargets.contains(where:{$0.id == selectedID}))
-                .accessibilityIdentifier("red-maple-apply")
+                .disabled(store.itemCount(kind) == 0 || !targets.contains(where: { $0.id == selectedID }))
+                .accessibilityIdentifier(accessibilityPrefix + "-apply")
             }
         }.padding(16).frame(minWidth:500,minHeight:560)
     }

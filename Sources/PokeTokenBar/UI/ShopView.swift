@@ -134,7 +134,10 @@ private struct ShopItemCard: View {
                 Text("\(l.shopPriceLabel) \(TokenFormatter.compact(price * selectedQuantity))")
                     .font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
                 Spacer()
-                if store.canBuy(kind) {
+                if kind == .shinyMedicine && !store.meetsShinyMedicineRequirement {
+                    Text(l.shinyMedicineRequirement(store.shinyMedicineGraduationCount))
+                        .font(.caption2).foregroundStyle(.secondary)
+                } else if store.canBuy(kind) {
                     Button(l.buy) { confirming = true }
                         .buttonStyle(.bordered).controlSize(.small)
                 } else {
