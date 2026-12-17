@@ -204,7 +204,7 @@ enum ItemKind: String, Codable, Sendable, CaseIterable {
         case .redMaple: return "🍁"
         case .safariTicket: return "🎟️"
         case .shinyCharm: return "✨"
-        case .shinyMedicine: return "💊"
+        case .shinyMedicine: return "💧"
         }
     }
     /// 상점 판매가(재화 = 사용한 토큰). nil = 상점 미판매.

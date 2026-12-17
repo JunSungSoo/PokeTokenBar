@@ -20,6 +20,10 @@ struct ItemIconView: View {
     var size: CGFloat = 30
     @State private var img: NSImage?
 
+    private static let shinyDewIcon = AppResources.module
+        .url(forResource: "shiny-dew", withExtension: "png", subdirectory: "ShopItems")
+        .flatMap { NSImage(contentsOf: $0) }
+
     init(kind: ItemKind, size: CGFloat = 30) {
         self.kind = kind
         self.size = size
@@ -29,7 +33,7 @@ struct ItemIconView: View {
 
     var body: some View {
         Group {
-            if let img {
+            if let img = kind == .shinyMedicine ? Self.shinyDewIcon : img {
                 // 아이템 PNG 는 대체로 정사각(30×30)이라 늘려도 티가 안 났지만, 소스가 외부(PokeAPI
                 // items)라 비정사각이 섞이면 그대로 왜곡된다 — 스프라이트와 같은 SpriteFit 규율.
                 let fit = SpriteFit.size(for: img.size, box: size)

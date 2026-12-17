@@ -43,6 +43,7 @@ cp -R Sources/PokeTokenBar/Resources/ReleaseNotes "$APP/Contents/Resources/Relea
 # Keep one physical resource copy in the standard signed resource-bundle location.
 MODULE="$APP/Contents/Resources/PokeTokenBar_PokeTokenBar.bundle"
 mkdir -p "$MODULE"
+cp -R Sources/PokeTokenBar/Resources/ShopItems "$MODULE/ShopItems"
 for resource in BattleText BattleEffects Showmotion PokeRogue PokeRoguePlayer ReleaseNotes; do
     mv "$APP/Contents/Resources/$resource" "$MODULE/$resource"
     ln -s "PokeTokenBar_PokeTokenBar.bundle/$resource" "$APP/Contents/Resources/$resource"

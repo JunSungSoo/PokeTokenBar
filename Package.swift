@@ -8,7 +8,7 @@ let package = Package(
         .executableTarget(
             name: "PokeTokenBar",
             path: "Sources/PokeTokenBar",
-            resources: [.copy("Resources/BattleText"), .copy("Resources/BattleEffects"), .copy("Resources/Showmotion"), .copy("Resources/PokeRogue"), .copy("Resources/PokeRoguePlayer"), .copy("Resources/ReleaseNotes")],
+            resources: [.copy("Resources/BattleText"), .copy("Resources/BattleEffects"), .copy("Resources/Showmotion"), .copy("Resources/PokeRogue"), .copy("Resources/PokeRoguePlayer"), .copy("Resources/ReleaseNotes"), .copy("Resources/ShopItems")],
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
         .testTarget(

@@ -44,7 +44,7 @@ final class ShinyMedicineTests: XCTestCase {
         XCTAssertEqual(store.price(of: ItemKind.shinyMedicine), 1_500_000_000)
         XCTAssertTrue(store.shopEntries.contains(.item(.shinyMedicine)))
         XCTAssertEqual(TokenFormatter.compact(1_500_000_000), "1.5B")
-        XCTAssertEqual(L(.ko).itemName(.shinyMedicine), "반짝이는 약")
+        XCTAssertEqual(L(.ko).itemName(.shinyMedicine), "반짝이는 이슬")
         XCTAssertEqual(L(.ko).itemDescription(.shinyMedicine), "이걸 먹은 포켓몬의 색깔이..?!")
         XCTAssertEqual(store.maxBuyCount(.shinyMedicine), 2)
         XCTAssertTrue(store.buy(.shinyMedicine, count: 2))

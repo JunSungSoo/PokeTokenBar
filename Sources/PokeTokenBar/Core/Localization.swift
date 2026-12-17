@@ -1943,8 +1943,8 @@ struct L {
         case .mint:      return t("민트", "Mint", "ミント", "Menta", "Menthe", "Menta", "Minze", "Мята")
         case .safariTicket: return safariTitle + " " + safariTicketLabel
         case .redMaple: return t("붉은 단풍","Red Maple","赤いもみじ","Arce rojo","Érable rouge","Bordo vermelho","Rotes Ahornblatt","Красный клён")
-        case .shinyMedicine: return t("반짝이는 약", "Shiny Medicine", "きらめくくすり", "Medicina Brillante",
-                                      "Potion Scintillante", "Remédio Brilhante", "Funkelmedizin", "Сияющее лекарство")
+        case .shinyMedicine: return t("반짝이는 이슬", "Shiny Dew", "きらめくしずく", "Rocío Brillante",
+                                      "Rosée Scintillante", "Orvalho Brilhante", "Funkeltau", "Сияющая роса")
         case .shinyCharm: return t("이로치 부적", "Shiny Charm", "ひかるおまもり", "Amuleto Iris", "Charme Chroma", "Amuleto Shiny", "Schillerpin", "Шайни-талисман")
         }
     }
