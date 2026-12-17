@@ -5,7 +5,7 @@ const catalog=require('../challenge-opponents.json'),dex=Dex.mod('gen5');
 test('all 162 opponents use their round level and matching Gen V zero-EV stats in the real engine',()=>{
  assert.equal(catalog.evPolicy,'zero');
  for(const encounter of catalog.encounters){
-  const level=encounter.index<24?95:100;
+  const level=encounter.index < 16 ? 90 : encounter.index < 24 ? 95 : 100;
   const battle=new OwnedBattle('singles',[catalog.encounters.at(-1).team.map(p=>({...p,item:''})),encounter.team],[1,2,3,4],{profile:'challenge'});
   const actual=battle.frame(1).own;
   for(const p of encounter.team){
@@ -28,7 +28,7 @@ test('level-policy compiler is reproducible and preserves fixed moves, abilities
  const {applyOpponentLevels}=require('../../scripts/challenge/level-policy.cjs');
  assert.deepEqual(applyOpponentLevels(structuredClone(catalog),dex),catalog);
  for(const p of catalog.encounters.at(-1).team){assert.equal(p.level,100);assert.ok(Object.values(p.ivs).every(v=>v===31));}
- assert.ok(catalog.compatiblePreviousVersions.length===6);
+ assert.ok(catalog.compatiblePreviousVersions.length===7);
 });
 
 test('Red replaces Espeon with the approved level-100 Mewtwo and Recover works in a real turn',()=>{

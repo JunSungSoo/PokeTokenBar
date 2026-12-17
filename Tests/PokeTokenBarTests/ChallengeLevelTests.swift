@@ -11,12 +11,21 @@ import XCTest
         }
         throw ChallengeFailure.invalidState
     }
-    func testCatalogUsesTwoLevelTiersAndExistingBattleResumesBeforeNextOpponentChanges()async throws {
-        let catalog=try ChallengeEncounterCatalog.load(),legacy=try XCTUnwrap(catalog.compatiblePreviousVersions?.first)
+    func testCatalogUsesThreeLevelTiersAndExistingBattleResumesBeforeNextOpponentChanges()async throws {
+        let catalog = try ChallengeEncounterCatalog.load()
+        let legacy = "challenge-bw-v8-gym-elite-95/add487a973ef3e96fbe88f54aa23c1e98fa0c0556433d0d5422b2cce0ed379f5"
+        XCTAssertTrue(catalog.compatiblePreviousVersions?.contains(legacy) == true)
         XCTAssertEqual(catalog.encounters.first{$0.id=="giovanni"}?.team.first{$0.speciesID==232}?.item,"custapberry")
         XCTAssertEqual(catalog.encounters.first{$0.id=="red"}?.team.first{$0.speciesID==9}?.item,"leftovers")
-        for encounter in catalog.encounters {
-            XCTAssertTrue(encounter.team.allSatisfy{$0.level == (encounter.index<24 ? 95:100)})
+        let doubles = try ChallengeEncounterCatalog.load(mode: .doubles)
+        XCTAssertTrue(doubles.compatiblePreviousVersions?.contains(
+            "doubles-v2/ee2107da527dc706254c11f0d7dee14a8d9cf76cf2d61d3be6a575c48a9af861"
+        ) == true)
+        for (modeCatalog, levels) in [
+            (catalog, Array(repeating: 90, count: 16) + Array(repeating: 95, count: 8) + [100, 100, 100]),
+            (doubles, Array(repeating: 90, count: 8) + Array(repeating: 95, count: 4) + [100, 100]),
+        ] {
+            XCTAssertEqual(modeCatalog.encounters.map { Set($0.team.map(\.level)) }, levels.map { Set([$0]) })
         }
         let helper=ChallengeRunTests(),save=try helper.store(),own=helper.team(),oldOpponent=helper.team("old")
         try save.start(team:own,catalogVersion:legacy)
@@ -34,7 +43,7 @@ import XCTest
         try session.startEncounter();let next=try await wait(session,after:won.decisionID)
         XCTAssertEqual(save.run?.encounterIndex,1)
         XCTAssertEqual(save.run?.checkpoint?.opponent,catalog.encounters[1].team)
-        XCTAssertEqual(next.foe.first?.level,95)
+        XCTAssertEqual(next.foe.first?.level,90)
         XCTAssertEqual(save.run?.team,own,"Player loadouts and stats remain frozen")
         XCTAssertEqual(ChallengeRunStore(url:save.url).run?.catalogVersion,catalog.version)
     }

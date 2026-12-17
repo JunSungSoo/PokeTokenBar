@@ -93,7 +93,7 @@ import XCTest
         ])
         XCTAssertTrue(catalog.encounters.enumerated().allSatisfy { index, encounter in
             encounter.index == index && encounter.team.count == 6
-                && encounter.team.allSatisfy { $0.level == (index < 12 ? 95 : 100) }
+                && encounter.team.allSatisfy { $0.level == (index < 8 ? 90 : index < 12 ? 95 : 100) }
         })
         let singles = try ChallengeEncounterCatalog.load()
         XCTAssertNotEqual(catalog.version, singles.version)

@@ -11,7 +11,7 @@ const itemName=id=>itemNames[id]||Dex.mod('gen5').items.get(id).name;
 const changed=catalog.encounters.flatMap(e=>e.team).filter(p=>p.item!==references[p.id].previousItem).length;
 const itemLines=['# 챌린지 27팀 도구 배정 검토','','기술·특성·역할을 기준으로 작성한 후보 점수의 합이 가장 높도록 팀 6마리의 도구를 함께 배정합니다. 후보 점수는 수동 설계한 기준이며 실전 승률의 수학적 최적값이나 머신러닝 결과를 의미하지 않습니다. 앱에서는 계산하거나 랜덤으로 고르지 않고 검토가 끝난 고정 명단만 사용합니다.','',`전체 162마리 중 기존 배정 대비 ${changed}마리 변경. 같은 팀의 도구는 중복하지 않습니다. 레드의 뮤츠 생명의구슬·리자몽 리자몽나이트Y·이상해꽃 검은진흙은 고정합니다.`,'','추천 도구 출처: https://pkmn.github.io/smogon/data/sets/gen5.json','5세대 효과 검증: 프로젝트에 고정된 Pokémon Showdown 0.11.11 Gen5 데이터. 후보·배정 근거는 scripts/challenge/optimize-items.cjs 및 item-reference.json에 보관합니다.',''];
 const key=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
-const lines=['# 27연전 고정 상대 포켓몬·기술배치','','현재 프로젝트의 고정 상대 데이터 기준이며 체육관 관장과 사천왕(1~24전)은 레벨 95, 그린·목호(2세대)·레드(25~27전)는 레벨 100입니다. 표는 등록 순서이고, 실제 선발은 학습된 CPU가 선택하므로 첫 등장 포켓몬은 달라질 수 있습니다.','','잠재파워의 타입은 실제 개체값과 5세대 엔진으로 계산했습니다. 레드의 포켓몬은 개체값 31(별 32)이며, 리자몽은 리자몽나이트Y로 메가진화합니다.',''];
+const lines=['# 27연전 고정 상대 포켓몬·기술배치','',`현재 프로젝트의 고정 상대 데이터 기준이며 체육관 관장(1~16전)은 레벨 ${catalog.levelPolicy.gymLeaders}, 사천왕(17~24전)은 레벨 ${catalog.levelPolicy.eliteFour}, 그린·목호(2세대)·레드(25~27전)는 레벨 ${catalog.levelPolicy.championsAndRed}입니다. 표는 등록 순서이고, 실제 선발은 학습된 CPU가 선택하므로 첫 등장 포켓몬은 달라질 수 있습니다.`,'','잠재파워의 타입은 실제 개체값과 5세대 엔진으로 계산했습니다. 레드의 포켓몬은 개체값 31(별 32)이며, 리자몽은 리자몽나이트Y로 메가진화합니다.',''];
 for(const e of catalog.encounters){
  const trainerKey=e.id==='ltsurge'?'lt_surge':e.id.replace(/[12]$/,'');let name=names[trainerKey].ko;
  if(['koga2','bruno2','lance2'].includes(e.id))name+=' (2세대)';

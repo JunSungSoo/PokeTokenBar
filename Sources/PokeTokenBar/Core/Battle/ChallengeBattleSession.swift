@@ -40,7 +40,7 @@ struct ChallengeEncounterCatalog: Decodable, Sendable {
         }
         let ids = ["brock","misty","ltsurge","erika","koga1","sabrina","blaine","giovanni",
                    "lorelei","bruno1","agatha","lance1","blue","red"]
-        let previous = try ids.enumerated().map { index, id in
+        let baseEncounters = try ids.enumerated().map { index, id in
             guard let original = catalog.encounters.first(where: { $0.id == id }) else {
                 throw ChallengeFailure.invalidState
             }
@@ -54,7 +54,7 @@ struct ChallengeEncounterCatalog: Decodable, Sendable {
         let doublesURL = BattleEngineProcess.resourceDirectory.appendingPathComponent("challenge-doubles-opponents.json")
         let sets = try JSONDecoder().decode([String:[DoublesSet]].self,from:Data(contentsOf:doublesURL))
         guard Set(sets.keys) == Set(ids) else { throw ChallengeFailure.invalidState }
-        let encounters = try previous.map { original in
+        let encounters = try baseEncounters.map { original in
             guard let roster = sets[original.id], roster.count == 6,
                   Set(roster.map(\.speciesID)) == Set(original.team.map(\.speciesID)),
                   Set(roster.map(\.item)).count == 6 else { throw ChallengeFailure.invalidState }
@@ -69,8 +69,13 @@ struct ChallengeEncounterCatalog: Decodable, Sendable {
             }
             return Encounter(id:original.id,index:original.index,nameKo:original.nameKo,phase:original.phase,team:team)
         }
-        return try Self(version:"doubles-v2/"+digest(encounters),encounters:encounters,
-                        compatiblePreviousVersions:["doubles-v1/"+digest(previous)],mode:.doubles)
+        return try Self(
+            version: "doubles-v3/" + digest(encounters), encounters: encounters,
+            compatiblePreviousVersions: [
+                "doubles-v1/95ea8bf59ae6408e641f71ddc8f0b413534d5212a04ca5dab82659847be6c38e",
+                "doubles-v2/ee2107da527dc706254c11f0d7dee14a8d9cf76cf2d61d3be6a575c48a9af861",
+            ], mode: .doubles
+        )
     }
     @MainActor static func supportsPolicyRevision(_ revision:String, mode: BattleMode = .singles)throws->Bool {
         if mode == .doubles { return [doublesPolicy,tacticalDoublesPolicy,previousDoublesPolicy].contains(revision) }
