@@ -435,15 +435,18 @@ final class SafariStoreTests: XCTestCase {
     }
     override func tearDown() async throws { try? FileManager.default.removeItem(at:directory) }
     private func store() -> CompanionStore { CompanionStore(provider:SafariNoProvider(),fileURL:file,defaults:defaults) }
-    func testTicketIsFixedPriceAtBothStorePricePathsAndActualCheckout() throws {
-        let store = store(); store.setShopDifficulty(2)
-        XCTAssertEqual(store.price(of:.safariTicket),250_000_000)
-        XCTAssertEqual(store.price(of:ShopEntry.item(.safariTicket)),250_000_000)
-        XCTAssertTrue(store.buy(.safariTicket))
-        XCTAssertEqual(store.availableTokens,1_750_000_000)
-        XCTAssertEqual(store.itemCount(.safariTicket),3)
+    func testTicketPriceUsesShopDifficultyForDisplayAndCheckout() {
+        let store = store()
+        for (difficulty, expectedPrice) in [(0.1, 250_000_000), (1.0, 2_500_000_000), (2.0, 5_000_000_000)] {
+            store.setShopDifficulty(difficulty)
+            XCTAssertEqual(store.price(of: .safariTicket), expectedPrice)
+            XCTAssertEqual(store.price(of: ShopEntry.item(.safariTicket)), expectedPrice)
+        }
+        XCTAssertFalse(store.buy(.safariTicket))
         store.setShopDifficulty(0.1)
-        XCTAssertEqual(store.price(of:.safariTicket),250_000_000)
+        XCTAssertTrue(store.buy(.safariTicket))
+        XCTAssertEqual(store.availableTokens, 1_750_000_000)
+        XCTAssertEqual(store.itemCount(.safariTicket), 3)
     }
     func testStartConsumesOneTicketResumeDoesNotAndOldStateIsCompatible() throws {
         let catalog = try SafariCatalog.load(), store = store()

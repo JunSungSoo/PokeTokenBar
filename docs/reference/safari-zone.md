@@ -1,6 +1,6 @@
 # Safari Zone
 
-Buy a Safari Zone ticket for a fixed 250M in the Shop, then use it from the Bag.
+Buy a Safari Zone ticket in the Shop, then use it from the Bag. A ticket costs 250M tokens at the lowest shop difficulty.
 The ticket is consumed when a starting area is chosen. An active trip can be resumed
 from the Bag even when no tickets remain.
 

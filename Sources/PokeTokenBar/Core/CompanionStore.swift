@@ -173,12 +173,7 @@ final class CompanionStore {
 
     /// 상점 표시·결제에 쓰는 실제 가격 — 기본가 × 상점 난이도. 미판매면 nil.
     func price(of kind: ItemKind) -> Int? {
-        switch kind {
-        case .safariTicket, .shinyMedicine:
-            return kind.shopPrice
-        default:
-            return kind.shopPrice.map { PokemonBalance.scaled($0, by: shopDifficulty) }
-        }
+        kind.shopPrice.map { PokemonBalance.scaled($0, by: shopDifficulty) }
     }
 
     /// 알을 포함한 상점 한 줄의 실제 가격.

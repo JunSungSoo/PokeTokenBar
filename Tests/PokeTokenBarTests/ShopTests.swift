@@ -194,13 +194,12 @@ final class ShopTests: XCTestCase {
     /// 상점 목록은 가격 오름차순(민트 100M < 사탕 500M < 이로치 부적 3B).
     func testItemsSortedByPriceAscending() {
         let items = store(used: 0).purchasableItems
-        XCTAssertEqual(items, [.mint, .redMaple, .safariTicket, .rareCandy, .shinyMedicine, .shinyCharm])
+        XCTAssertEqual(items, [.mint, .redMaple, .rareCandy, .safariTicket, .shinyCharm, .shinyMedicine])
         let prices = items.compactMap(\.shopPrice)
         XCTAssertEqual(prices, prices.sorted(), "shopPrice 오름차순 — 가격 상수가 바뀌어도 정렬 불변식 유지")
     }
 
     /// 구매 완료한 보유형(이로치 부적)은 맨 아래로. 재구매 불가라 상단에 둘 이유 없음.
-    /// (현재 부적이 최고가라 가격순 결과와 일치하지만, 향후 저가 보유형이 생겨도 규칙이 유지되도록 게이트.)
     func testOwnedPassiveSinksToBottom() {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("shop-sort-\(UUID().uuidString).json")
         let json = "{\"installBaselineSet\":true,\"usedSinceInstall\":0,\"spentTokens\":0,"
@@ -229,13 +228,13 @@ final class ShopTests: XCTestCase {
         XCTAssertEqual(s.shopEntries,
                        [.item(.mint),        // 100M
                         .item(.redMaple),    // 100M
-                        .item(.safariTicket), // fixed 250M
                         .item(.rareCandy),   // 500M
                         .egg(nil),           // 1B
-                        .item(.shinyMedicine), // fixed 1.5B
+                        .item(.safariTicket), // 2.5B
                         .egg(.uncommon),     // 2.5B
                         .item(.shinyCharm),  // 3B
-                        .egg(.rare)])        // 4B
+                        .egg(.rare),         // 4B
+                        .item(.shinyMedicine)]) // 6B
         let prices = s.shopEntries.map(\.price)
         XCTAssertEqual(prices, prices.sorted(), "가격 상수가 바뀌어도 오름차순 불변식 유지")
     }
@@ -249,13 +248,13 @@ final class ShopTests: XCTestCase {
         XCTAssertEqual(s.shopEntries,
                        [.item(.mint),        // 100M
                         .item(.redMaple),    // 100M
-                        .item(.safariTicket), // fixed 250M
                         .item(.rareCandy),   // 500M
                         .egg(nil),           // 1B
-                        .item(.shinyMedicine), // fixed 1.5B
+                        .item(.safariTicket), // 2.5B
                         .egg(.uncommon),     // 2.5B
                         .item(.shinyCharm),  // 3B
-                        .egg(.rare)])        // 4B
+                        .egg(.rare),         // 4B
+                        .item(.shinyMedicine)]) // 6B
         for tier in FreshEgg.shopTiers {
             XCTAssertTrue(s.shopEntries.contains(.egg(tier)), "알 상태에서도 \(tier?.rawValue ?? "기본") 알은 노출 유지")
             XCTAssertFalse(s.canBuyEgg(tier), "노출은 되지만 \(tier?.rawValue ?? "기본") 알 구매는 hasActive 게이트로 차단")

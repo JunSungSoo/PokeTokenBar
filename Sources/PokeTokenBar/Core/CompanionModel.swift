@@ -212,7 +212,7 @@ enum ItemKind: String, Codable, Sendable, CaseIterable {
         switch self {
         case .rareCandy: return RareCandy.price
         case .mint, .redMaple: return Mint.price
-        case .safariTicket: return 250_000_000
+        case .safariTicket: return 2_500_000_000
         case .shinyCharm: return ShinyCharm.price
         case .shinyMedicine: return ShinyMedicine.price
         }
@@ -227,7 +227,7 @@ enum ItemKind: String, Codable, Sendable, CaseIterable {
 }
 
 enum ShinyMedicine {
-    static let price = 1_500_000_000
+    static let price = 6_000_000_000
     static let requiredGraduates = 150
 }
 

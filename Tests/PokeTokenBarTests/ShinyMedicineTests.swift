@@ -14,7 +14,7 @@ final class ShinyMedicineTests: XCTestCase {
             try? FileManager.default.removeItem(at: directory)
             defaults.removePersistentDomain(forName: suite)
         }
-        defaults.set(2.0, forKey: "shopDifficulty")
+        defaults.set(0.1, forKey: "shopDifficulty")
         var state = CompanionState()
         state.installBaselineSet = true
         state.usedSinceInstall = tokens
@@ -32,18 +32,24 @@ final class ShinyMedicineTests: XCTestCase {
         return (CompanionStore(fileURL: file, defaults: defaults), file, defaults)
     }
 
-    func testPurchasingRequires150GraduatesAndUsesFixedPrice() throws {
+    func testPurchasingRequires150GraduatesAndUsesShopDifficulty() throws {
         let belowThreshold = try fixture(graduatedCount: 149).store
         XCTAssertFalse(belowThreshold.canBuy(.shinyMedicine))
         XCTAssertFalse(belowThreshold.buy(.shinyMedicine))
         XCTAssertEqual(belowThreshold.availableTokens, 3_000_000_000)
-        let insufficient = try fixture(graduatedCount: 150, tokens: 1_499_999_999).store
+        let insufficient = try fixture(graduatedCount: 150, tokens: 599_999_999).store
         XCTAssertFalse(insufficient.buy(.shinyMedicine))
 
-        let (store, file, defaults) = try fixture(graduatedCount: 150)
-        XCTAssertEqual(store.price(of: ItemKind.shinyMedicine), 1_500_000_000)
+        let (store, file, defaults) = try fixture(graduatedCount: 150, tokens: 1_200_000_000)
+        for (difficulty, expectedPrice) in [(0.1, 600_000_000), (1.0, 6_000_000_000), (2.0, 12_000_000_000)] {
+            store.setShopDifficulty(difficulty)
+            XCTAssertEqual(store.price(of: ItemKind.shinyMedicine), expectedPrice)
+            XCTAssertEqual(store.price(of: ShopEntry.item(.shinyMedicine)), expectedPrice)
+        }
+        XCTAssertFalse(store.buy(.shinyMedicine))
+        store.setShopDifficulty(0.1)
         XCTAssertTrue(store.shopEntries.contains(.item(.shinyMedicine)))
-        XCTAssertEqual(TokenFormatter.compact(1_500_000_000), "1.5B")
+        XCTAssertEqual(TokenFormatter.compact(try XCTUnwrap(store.price(of: .shinyMedicine))), "600M")
         XCTAssertEqual(L(.ko).itemName(.shinyMedicine), "반짝이는 이슬")
         XCTAssertEqual(L(.ko).itemDescription(.shinyMedicine), "이걸 먹은 포켓몬의 색깔이..?!")
         XCTAssertEqual(store.maxBuyCount(.shinyMedicine), 2)
