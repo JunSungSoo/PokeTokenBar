@@ -25,6 +25,7 @@ struct BattleView: View {
     var onPlaybackBusy:(Bool)->Void = {_ in}
     @State private var layoutWidth: CGFloat = BattleWindowLayout.preferredWidth(for: .singles)
     @State private var choices: [Int: BattleAction] = [:]
+    @State private var moveSelection = BattleMoveSelection()
     @State private var editingSlot = 0
     @State private var megaSelection=BattleMegaSelection()
     @State private var musicEnabled = true
@@ -85,8 +86,9 @@ struct BattleView: View {
                 .onChange(of: frame.log, initial: true) { _, _ in turnLog.receive(frame) }
                 .onChange(of: frame.logOffset) { _, _ in turnLog.receive(frame) }
                 .onChange(of: frame.decisionID, initial: true) { _, _ in
-                    choices = [:]; editingSlot = 0; megaSelection=BattleMegaSelection()
-                    for slot in frame.slots where slot.canPass { choices[slot.slot] = .pass }
+                    if frame.preview { moveSelection = BattleMoveSelection() }
+                    choices = moveSelection.defaults(in: frame)
+                    editingSlot = 0; megaSelection=BattleMegaSelection()
                 }
             } else {
                 Spacer()
@@ -112,7 +114,14 @@ struct BattleView: View {
         .onChange(of:effectsBusy,initial:true){_,busy in onPlaybackBusy(busy)}
         .onAppear { battle.completePresentation() }
         .onDisappear{roguePlayer.stop()}
-        .onChange(of:battle.frame == nil){_,empty in if empty{roguePlayer.stop();turnLog=BattleTurnLog();turnLogExpanded=false}}
+        .onChange(of: battle.frame == nil) { _, empty in
+            if empty {
+                roguePlayer.stop()
+                turnLog = BattleTurnLog()
+                turnLogExpanded = false
+                moveSelection = BattleMoveSelection()
+            }
+        }
         .onChange(of: battle.phase, initial: true) { _, phase in if phase == .playing { onPlayMusic() } }
     }
     private var header: some View {
@@ -440,6 +449,9 @@ struct BattleView: View {
                 actions:frame.slots.map { slot in
                     megaSelection.applying(to:choices[slot.slot] ?? .pass,slot:slot.slot,canMega:slot.canMegaEvo==true)
                 },order:[]))
+            if battle.submitted || battle.frame?.decisionID != frame.decisionID {
+                moveSelection.record(choices, in: frame)
+            }
         }.buttonStyle(.borderedProminent)
             .accessibilityIdentifier("battle-confirm")
             .disabled(battle.submitted || frame.waiting || effectsBusy || battle.presentation.pending || !validChoices(frame))
