@@ -5,6 +5,7 @@ struct BattleLobbyView: View {
     let store: CompanionStore
     let battle: BattleCoordinator
     var tradeActive = false
+    @State private var registrationQuery = ""
     @State private var selectedIDs: [String] = []
     @State private var itemLoadout=BattleItemLoadout()
     @State private var itemOverrides:[String:String]=[:]
@@ -187,7 +188,12 @@ struct BattleLobbyView: View {
             selectedRoster
             Text(l.battleFinalOnly).font(.caption).foregroundStyle(.secondary)
             Text(l.battleDuplicateSpecies).font(.caption).foregroundStyle(.secondary)
-            ForEach(entries) { entry in
+            PokemonSearchField(language: store.language, query: $registrationQuery)
+            let visibleEntries = PokemonSelectionSearch.entries(entries, query: registrationQuery)
+            if !entries.isEmpty && visibleEntries.isEmpty {
+                Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(visibleEntries) { entry in
                 let duplicate = BattleTeamBuilder.hasSelectedSpecies(entry, selectedIDs: selectedIDs, entries: entries)
                 Button {
                     if selectedIDs.contains(entry.id) { selectedIDs.removeAll { $0 == entry.id } }
@@ -241,7 +247,7 @@ struct BattleLobbyView: View {
         itemLoadout.restore(roster:ids.compactMap{id in entries.first{$0.id==id}},remembered:remembered,
             overrides:battle.registeredTeam.isEmpty ? itemOverrides:[:],useCollectionDefaults:battle.registeredTeam.isEmpty)
     }
-    private func resetSelection() { selectedIDs = []; lineupIDs = []; selectingLineup = false;itemLoadout=BattleItemLoadout();itemOverrides=[:];editingItem=nil }
+    private func resetSelection() { registrationQuery = ""; selectedIDs = []; lineupIDs = []; selectingLineup = false;itemLoadout=BattleItemLoadout();itemOverrides=[:];editingItem=nil }
     private var history: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {

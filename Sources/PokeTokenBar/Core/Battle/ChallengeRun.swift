@@ -94,6 +94,7 @@ struct ChallengeRun: Codable, Sendable, Identifiable {
     var retiredIDs: Set<String>=[]
     var checkpoint: ChallengeCheckpoint?
     var preparedLineup: [String]? = nil
+    var wasForfeited: Bool? = nil
     var milestoneReward:Bool {(encounterIndex+1).isMultiple(of:3)}
     var enhancedReward:Bool {encounterIndex >= (battleMode == .singles ? 15 : 7)}
     var needsFullRecovery:Bool {resources.contains{r in r.hp < (team.first{$0.id==r.id}?.stats["hp"] ?? 0) || !r.status.isEmpty || r.moves.contains{$0.pp<$0.maxPP}}}
@@ -230,7 +231,8 @@ enum ChallengeReward {
         guard var next=run,next.catalogVersion==previousVersion,next.encounterCount==encounterCount else{throw ChallengeFailure.incompatibleVersion}
         next.catalogVersion=version;try commit(next)
     }
-    func beginEncounter(opponent:[BattlePokemon],seed:[UInt16],policyRevision:String, useDoublesLineup:Bool=false)throws {
+    func beginEncounter(opponent:[BattlePokemon],seed:[UInt16],policyRevision:String, useDoublesLineup:Bool=false,
+                        friendshipRatings: [String: Int] = [:])throws {
         guard var next=run,next.phase == .ready || next.phase == .intermission,
               next.resources.contains(where:{$0.hp>0}),opponent.count==6,seed.count==4 else{throw ChallengeFailure.invalidState}
         // Wake only between encounters, never while replaying an unfinished battle.
@@ -243,7 +245,11 @@ enum ChallengeReward {
             lineup = next.preparedLineup ?? livingFirst.prefix(mode.battleSize).map(\.id)
         }
         next.preparedLineup=nil
-        next.checkpoint=ChallengeCheckpoint(opponent:opponent,initialTeam:next.team,initialResources:next.resources,seed:seed,
+        let initialTeam = next.team.map { member in
+            guard lineup?.contains(member.id) ?? true else { return member }
+            return member.withLineupFriendship(friendshipRatings[member.id])
+        }
+        next.checkpoint=ChallengeCheckpoint(opponent:opponent,initialTeam:initialTeam,initialResources:next.resources,seed:seed,
                                            engineRevision:BattleEngineProcess.revision,policyRevision:policyRevision,lineup:lineup,initialBuffs:next.teamBuffs)
         next.phase = .battling
         try commit(next)
@@ -374,6 +380,8 @@ enum ChallengeReward {
     }
     func forfeit()throws {
         guard var next=run,next.phase == .battling else{throw ChallengeFailure.invalidState}
-        next.phase = .lost;try commit(next)
+        next.phase = .lost
+        next.wasForfeited = true
+        try commit(next)
     }
 }

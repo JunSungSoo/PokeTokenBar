@@ -399,7 +399,23 @@ final class BattleTests: XCTestCase {
         defer { cleanup() }
         for mode in BattleMode.allCases {
             let (a,b,_,_) = try await connectedPair(mode: mode)
-            let rosterA = team("a", mode: mode), rosterB = team("b", mode: mode)
+            let rosterA = team("a", mode: mode).map { member in
+                var member = member
+                member.moves[0] = "return"
+                return member
+            }
+            let rosterB = team("b", mode: mode)
+            var state = CompanionState()
+            state.dex = rosterA.map { member in
+                var profile = PokemonProfile.generate(seed: 1, instanceID: member.id)
+                profile.friendship = 70
+                return DexEntry(id: member.id, baseID: member.speciesID, finalID: member.speciesID,
+                                chainOrder: [member.speciesID], rarity: .common, caughtAt: nil, profile: profile)
+            }
+            let file = temporaryFile()
+            try JSONEncoder().encode(state).write(to: file)
+            let companion = CompanionStore(fileURL: file, defaults: try defaults(code: "CCCC"))
+            a.friendshipStore = companion
             let chosenA = Array(rosterA.reversed().prefix(mode.battleSize)).map(\.id)
             let chosenB = Array(rosterB.dropFirst().prefix(mode.battleSize)).map(\.id)
             func ordered(_ roster: [BattlePokemon], _ lineup: [String]) throws -> [BattlePokemon] {
@@ -413,7 +429,10 @@ final class BattleTests: XCTestCase {
             XCTAssertEqual(b.frame?.own.map(\.id), chosenB)
             XCTAssertEqual(a.frame?.own.filter(\.active).map(\.id), Array(chosenA.prefix(mode == .singles ? 1 : 2)))
             XCTAssertEqual(a.frame?.foe.count, mode == .singles ? 1 : 2)
+            XCTAssertEqual(a.frame?.slots.first?.moves.first?.power, 30)
+            XCTAssertTrue(companion.state.dex.allSatisfy { $0.profile?.effectiveFriendship == (chosenA.contains($0.id) ? 75 : 70) })
             a.surrender(); try await wait { b.outcome == "win" }
+            XCTAssertTrue(companion.state.dex.allSatisfy { $0.profile?.effectiveFriendship == (chosenA.contains($0.id) ? 65 : 70) })
             XCTAssertEqual(a.history.records.first?.team.map(\.id), chosenA)
             a.shutdown(); b.shutdown()
         }

@@ -90,6 +90,7 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
     init(store:CompanionStore,session:ChallengeBattleSession,provider:any PokemonDetailProviding=PokeAPIClient.shared,
          itemMemory:BattlePokemonItemStore = .shared,itemUsage:BattleItemUsageStore = .shared) {
         self.store=store;self.session=session;self.provider=provider;self.itemMemory=itemMemory;self.itemUsage=itemUsage
+        session.friendshipStore = store
         synchronizeChampionAward()
     }
     var save:ChallengeRunStore {session.save}
@@ -144,7 +145,7 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
         do {
             let team=try await BattleTeamBuilder.build(ids:ids,entries:candidates,mode:save.mode,language:store.language,provider:provider,heldItems:items)
             guard isOpen,selectedIDs==ids,itemLoadout.items==items,ids.allSatisfy({id in candidates.contains{$0.id==id}}) else{return}
-            try save.start(team:team,catalogVersion:session.catalog.version,encounterCount:session.catalog.encounters.count)
+            try session.prepareRun(team: team)
             newSetup=false;prepare()
         } catch {report(error)}
     }

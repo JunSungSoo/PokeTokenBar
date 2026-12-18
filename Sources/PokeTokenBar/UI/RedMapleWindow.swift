@@ -36,6 +36,7 @@ final class PokemonItemWindowController: NSObject, NSWindowDelegate {
 struct PokemonItemSelectionView:View {
     let store:CompanionStore
     let kind: ItemKind
+    @State private var searchQuery = ""
     @State private var selectedID: String?
     @State private var result: Bool?
 
@@ -55,10 +56,15 @@ struct PokemonItemSelectionView:View {
                 Spacer()
                 Text("×\(store.itemCount(kind))").monospacedDigit()
             }
+            PokemonSearchField(language: store.language, query: $searchQuery)
+            let visibleTargets = PokemonSelectionSearch.entries(targets, query: searchQuery)
             ScrollView {
                 LazyVStack(spacing:8) {
                     if targets.isEmpty { Text(isShinyMedicine ? store.l.useNeedsPokemon : store.l.redMapleEmpty).padding() }
-                    ForEach(targets) { entry in
+                    if !targets.isEmpty && visibleTargets.isEmpty {
+                        Text(store.l.noSearchResults).font(.caption).foregroundStyle(.secondary).padding()
+                    }
+                    ForEach(visibleTargets) { entry in
                         Button {
                             selectedID = entry.id
                             result = nil
@@ -102,7 +108,7 @@ struct PokemonItemSelectionView:View {
                     result = isShinyMedicine ? store.useShinyMedicine(entryID: selectedID) : store.useRedMaple(entryID: selectedID)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(store.itemCount(kind) == 0 || !targets.contains(where: { $0.id == selectedID }))
+                .disabled(store.itemCount(kind) == 0 || !visibleTargets.contains(where: { $0.id == selectedID }))
                 .accessibilityIdentifier(accessibilityPrefix + "-apply")
             }
         }.padding(16).frame(minWidth:500,minHeight:560)

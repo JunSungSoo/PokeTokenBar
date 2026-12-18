@@ -118,6 +118,36 @@ struct PokemonProfile: Codable, Sendable, Equatable {
     var loadoutSpeciesID: Int? = nil
     var loadoutForm: PokemonForm? = nil
     var automaticMovesLevel: Int? = nil
+    var friendship: Int? = nil
+    var friendshipGrowthCredit: Int? = nil
+    var friendshipCandyRewardClaimed: Bool? = nil
+    var floatingFriendshipSeconds: TimeInterval? = nil
+
+    static let startingFriendship = 70
+    static let maximumFriendship = 255
+    private static let graduationFriendshipGain = 80
+
+    var effectiveFriendship: Int {
+        min(Self.maximumFriendship, max(0, friendship ?? Self.maximumFriendship))
+    }
+
+    @discardableResult
+    mutating func adjustFriendship(by delta: Int) -> Bool {
+        let previous = effectiveFriendship
+        let next = min(Self.maximumFriendship, max(0, previous + delta))
+        friendship = next
+        let earned = previous < Self.maximumFriendship && next == Self.maximumFriendship
+            && friendshipCandyRewardClaimed != true
+        if previous == Self.maximumFriendship || earned { friendshipCandyRewardClaimed = true }
+        return earned
+    }
+
+    mutating func addFloatingFriendshipTime(_ seconds: TimeInterval) -> Bool {
+        let total = (floatingFriendshipSeconds ?? 0) + seconds
+        let hours = (total / 3600).rounded(.down)
+        floatingFriendshipSeconds = total.truncatingRemainder(dividingBy: 3600)
+        return hours > 0 && adjustFriendship(by: Int(min(hours, 26)) * 10)
+    }
 
     static func generate(seed: UInt64, growthTokens: Int = 0,
                          instanceID: String = UUID().uuidString) -> PokemonProfile {
@@ -155,7 +185,10 @@ struct PokemonProfile: Codable, Sendable, Equatable {
         hasCustomMoves = nil
         hasCustomAbility = nil
         loadoutSpeciesID = nil; loadoutForm = nil; automaticMovesLevel = nil
-        self.growthTokens = rebasedGrowth
+        if friendship != nil, friendshipGrowthCredit == nil {
+            friendshipGrowthCredit = Self.friendshipGrowthCredit(for: fraction)
+        }
+        growthTokens = rebasedGrowth
         advanceGrowth(to: rebasedGrowth, rarity: rarity)
     }
 
@@ -231,14 +264,31 @@ struct PokemonProfile: Codable, Sendable, Equatable {
     }
 
     /// Difficulty changes and imports cannot undo an already-earned level.
-    mutating func advanceGrowth(to candidate: Int, rarity: Rarity) {
-        growthTokens = min(SaveTransfer.maxTokenValue, max(growthTokens, max(0, candidate)))
+    @discardableResult
+    mutating func advanceGrowth(to candidate: Int, rarity: Rarity) -> Bool {
         let total = max(1, PokemonBalance.graduationTotal(rarity))
+        let previousCredit = friendshipGrowthCredit ?? Self.friendshipGrowthCredit(for: Double(growthTokens) / Double(total))
+        growthTokens = min(SaveTransfer.maxTokenValue, max(growthTokens, max(0, candidate)))
         let progress = min(1, Double(growthTokens) / Double(total))
         level = min(100, max(level, max(5, 5 + Int((progress * 95).rounded(.down)))))
+        guard friendship != nil else { return false }
+        let credit = max(previousCredit, Self.friendshipGrowthCredit(for: progress))
+        friendshipGrowthCredit = credit
+        return credit > previousCredit && adjustFriendship(by: credit - previousCredit)
+    }
+
+    private static func friendshipGrowthCredit(for progress: Double) -> Int {
+        Int((min(1, max(0, progress)) * Double(graduationFriendshipGain)).rounded(.down))
     }
 
     mutating func sanitize() {
+        if friendship != nil { friendship = effectiveFriendship }
+        if let credit = friendshipGrowthCredit {
+            friendshipGrowthCredit = min(Self.graduationFriendshipGain, max(0, credit))
+        }
+        if let seconds = floatingFriendshipSeconds, !(0..<3600).contains(seconds) {
+            floatingFriendshipSeconds = nil
+        }
         level = min(100, max(5, level))
         growthTokens = min(SaveTransfer.maxTokenValue, max(0, growthTokens))
         ivs.hp = min(31, max(0, ivs.hp))

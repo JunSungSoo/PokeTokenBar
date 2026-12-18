@@ -19,6 +19,71 @@ import XCTest
         return BattleDecision(decisionID:f.decisionID,actions:[a],order:[])
     }
 
+    func testFriendshipChargesOnlyDoublesLineupOnceEvenAfterReload() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let helper = ChallengeRunTests()
+        let team = helper.team()
+        let catalog = try ChallengeEncounterCatalog.load(mode: .doubles)
+        let challengeURL = directory.appendingPathComponent("challenge.json")
+        let companionURL = directory.appendingPathComponent("companion.json")
+        var initial = CompanionState()
+        initial.dex = team.map { member in
+            var profile = PokemonProfile.generate(seed: 1, instanceID: member.id)
+            profile.friendship = 250
+            return DexEntry(id: member.id, baseID: member.speciesID, finalID: member.speciesID,
+                            chainOrder: [member.speciesID], rarity: .common, caughtAt: nil, profile: profile)
+        }
+        try JSONEncoder().encode(initial).write(to: companionURL)
+        let store = CompanionStore(fileURL: companionURL)
+        let session = try ChallengeBattleSession(save: ChallengeRunStore(url: challengeURL, mode: .doubles),
+                                                 catalog: catalog)
+        defer { session.stop() }
+        session.friendshipStore = store
+        try session.start(team: team)
+        let frame = try await wait(session)
+        let participants = Set(frame.own.map(\.id))
+        XCTAssertEqual(participants.count, 4)
+        XCTAssertEqual(store.rareCandyCount, 8)
+        XCTAssertTrue(store.state.dex.allSatisfy { $0.profile?.effectiveFriendship == (participants.contains($0.id) ? 255 : 250) })
+        let snapshot = try XCTUnwrap(session.save.run?.checkpoint?.initialTeam)
+        XCTAssertTrue(snapshot.filter { participants.contains($0.id) }.allSatisfy { $0.friendship == 255 })
+        session.stop()
+
+        let reloaded = CompanionStore(fileURL: companionURL)
+        let resumed = try ChallengeBattleSession(save: ChallengeRunStore(url: challengeURL, mode: .doubles),
+                                                 catalog: catalog)
+        defer { resumed.stop() }
+        resumed.friendshipStore = reloaded
+        try resumed.resume()
+        _ = try await wait(resumed)
+        let challengeBackup = directory.appendingPathComponent("challenge-backup.json")
+        try FileManager.default.moveItem(at: challengeURL, to: challengeBackup)
+        try FileManager.default.createDirectory(at: challengeURL, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try resumed.surrender())
+        XCTAssertEqual(resumed.save.run?.phase, .battling)
+        XCTAssertTrue(reloaded.state.dex.allSatisfy { $0.profile?.effectiveFriendship == (participants.contains($0.id) ? 255 : 250) })
+        try FileManager.default.removeItem(at: challengeURL)
+        try FileManager.default.moveItem(at: challengeBackup, to: challengeURL)
+
+        let companionBackup = directory.appendingPathComponent("companion-backup.json")
+        try FileManager.default.moveItem(at: companionURL, to: companionBackup)
+        try FileManager.default.createDirectory(at: companionURL, withIntermediateDirectories: false)
+        try resumed.surrender()
+        XCTAssertEqual(resumed.save.run?.phase, .lost)
+        try FileManager.default.removeItem(at: companionURL)
+        try FileManager.default.moveItem(at: companionBackup, to: companionURL)
+
+        let restored = try ChallengeBattleSession(save: ChallengeRunStore(url: challengeURL, mode: .doubles),
+                                                  catalog: catalog)
+        restored.friendshipStore = reloaded
+        XCTAssertEqual(reloaded.rareCandyCount, 8)
+        XCTAssertTrue(reloaded.state.dex.allSatisfy { $0.profile?.effectiveFriendship == (participants.contains($0.id) ? 245 : 250) })
+        XCTAssertThrowsError(try resumed.surrender())
+        XCTAssertTrue(reloaded.state.dex.allSatisfy { $0.profile?.effectiveFriendship == (participants.contains($0.id) ? 245 : 250) })
+    }
+
     func testDoublesReplaysTwoCommandsAndCarriesHPAndPPIntoNextEncounter() async throws {
         let helper = ChallengeRunTests()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -307,16 +372,32 @@ import XCTest
         XCTAssertEqual(restored.save.run?.teamBuffs?.map(\.remaining),[1])
         XCTAssertTrue(ChallengeBuffKind.allCases.contains(try XCTUnwrap(restored.save.run?.rewardRoll)))
     }
-    func testPreviousEngineCheckpointWithoutBuffsStillResumesDeterministically()async throws {
-        let helper=ChallengeRunTests(),save=try helper.store(),catalog=try ChallengeEncounterCatalog.load()
-        let session=try ChallengeBattleSession(save:save,catalog:catalog);defer{session.stop()}
-        try session.start(team:helper.team());let f=try await wait(session);session.stop()
-        var json=try XCTUnwrap(JSONSerialization.jsonObject(with:Data(contentsOf:save.url)) as? [String:Any])
-        var checkpoint=try XCTUnwrap(json["checkpoint"] as? [String:Any]);checkpoint["engineRevision"]=BattleEngineProcess.previousChallengeRevision;checkpoint.removeValue(forKey:"initialBuffs");json["checkpoint"]=checkpoint
-        try JSONSerialization.data(withJSONObject:json).write(to:save.url)
-        let restored=try ChallengeBattleSession(save:ChallengeRunStore(url:save.url),catalog:catalog);defer{restored.stop()}
-        try restored.resume();let actual=try await wait(restored)
-        XCTAssertEqual(actual.decisionID,f.decisionID);XCTAssertEqual(actual.resources,f.resources)
+    func testPreviousEngineCheckpointsWithoutFriendshipResumeDeterministically() async throws {
+        let helper = ChallengeRunTests()
+        let catalog = try ChallengeEncounterCatalog.load()
+        for revision in [BattleEngineProcess.previousChallengeRevision, BattleEngineProcess.previousFriendshipRevision] {
+            let save = try helper.store()
+            let session = try ChallengeBattleSession(save: save, catalog: catalog)
+            try session.start(team: helper.team())
+            let opening = try await wait(session)
+            try session.choose(action(opening))
+            let resolved = try await wait(session, after: opening.decisionID)
+            session.stop()
+
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: save.url)) as? [String: Any])
+            var checkpoint = try XCTUnwrap(json["checkpoint"] as? [String: Any])
+            checkpoint["engineRevision"] = revision
+            checkpoint.removeValue(forKey: "initialBuffs")
+            json["checkpoint"] = checkpoint
+            try JSONSerialization.data(withJSONObject: json).write(to: save.url)
+
+            let restored = try ChallengeBattleSession(save: ChallengeRunStore(url: save.url), catalog: catalog)
+            defer { restored.stop() }
+            try restored.resume()
+            let replay = try await wait(restored)
+            XCTAssertEqual(replay.decisionID, resolved.decisionID)
+            XCTAssertEqual(replay.resources, resolved.resources)
+        }
     }
     func testSketchPersistsItsLearnedMoveAndReplaysFromTheOriginalTeam()async throws {
         let helper=ChallengeRunTests(),save=try helper.store()

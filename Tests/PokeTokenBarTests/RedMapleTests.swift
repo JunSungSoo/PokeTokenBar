@@ -53,8 +53,10 @@ private struct MapleProvider:PokeProviding,PokemonDetailProviding {
         XCTAssertEqual(store.itemCount(.redMaple),0)
         let encoder=JSONEncoder();encoder.outputFormatting = .sortedKeys
         XCTAssertEqual(try Array(store.state.dex.dropFirst()).map{try encoder.encode($0)},try others.map{try encoder.encode($0)})
-        var restored=try XCTUnwrap(after.profile);restored.ivs=try XCTUnwrap(before.profile).ivs
-        XCTAssertEqual(restored,before.profile)
+        var expectedProfile = try XCTUnwrap(before.profile)
+        expectedProfile.ivs = try XCTUnwrap(after.profile).ivs
+        expectedProfile.adjustFriendship(by: -15)
+        XCTAssertEqual(after.profile, expectedProfile)
         XCTAssertEqual(after.nature,before.nature);XCTAssertEqual(after.isShiny,before.isShiny)
         let team=try await BattleTeamBuilder.build(ids:ids,entries:store.state.dex,mode:.singles,language:.ko,provider:MapleProvider())
         XCTAssertNotEqual(team[0].stats,originalTeam[0].stats)

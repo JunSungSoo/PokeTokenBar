@@ -31,7 +31,7 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
         super.tearDown()
     }
     private func fixture(_ state: CompanionState = CompanionState(), difficulty: Double = 1,
-                         forms: Int = 3) throws -> (CompanionStore, URL, UserDefaults) {
+                         forms: Int = 3, clock: @escaping () -> Date = Date.init) throws -> (CompanionStore, URL, UserDefaults) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("profile-integration-\(UUID())")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         paths.append(dir)
@@ -41,8 +41,72 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
         suites.append(suite)
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.set(difficulty, forKey: "growthDifficulty")
-        return (CompanionStore(provider: GrowthProfileProvider(forms: forms), fileURL: file,
+        return (CompanionStore(provider: GrowthProfileProvider(forms: forms), clock: clock, fileURL: file,
                                dittoDisguiseRollingEnabled: false, defaults: defaults), file, defaults)
+    }
+
+    func testVisibleTimeSurvivesRestartAndTwoSlotsDoNotDoubleIt() async throws {
+        var now = Date(timeIntervalSince1970: 100_000)
+        let (store, file, defaults) = try fixture(forms: 1, clock: { now })
+        await store.hatch(baseID: 1)
+        XCTAssertTrue(store.setFloatingPet(.second, selection: .init(speciesID: 1, form: nil)))
+        store.setFloatingFriendshipVisibility(true, slot: .primary)
+        store.setFloatingFriendshipVisibility(true, slot: .second)
+        now += 1_800
+        store.petFloatingFriendship(.primary)
+        store.setFloatingFriendshipVisibility(false, slot: .primary)
+        store.setFloatingFriendshipVisibility(false, slot: .second)
+        XCTAssertEqual(store.state.active?.profile?.effectiveFriendship, 71)
+
+        now += 86_400
+        let reloaded = CompanionStore(provider: GrowthProfileProvider(forms: 1), clock: { now },
+                                      fileURL: file, defaults: defaults)
+        reloaded.setFloatingFriendshipVisibility(true, slot: .second)
+        now += 1_800
+        reloaded.setFloatingFriendshipVisibility(false, slot: .second)
+        XCTAssertEqual(reloaded.state.active?.profile?.effectiveFriendship, 81)
+    }
+
+    func testSuccessfulBagUsesPenalizeOnlyTheirTarget() async throws {
+        var initial = CompanionState()
+        initial.inventory = [ItemKind.mint.rawValue: 1, ItemKind.rareCandy.rawValue: 2,
+                             ItemKind.redMaple.rawValue: 1, ItemKind.shinyMedicine.rawValue: 1]
+        var profile = PokemonProfile.generate(seed: 2)
+        profile.friendship = 90
+        initial.dex = [DexEntry(id: profile.instanceID, baseID: 3, finalID: 3, chainOrder: [3],
+                                rarity: .common, caughtAt: nil, profile: profile)]
+        let (store, _, _) = try fixture(initial, forms: 1)
+        await store.hatch(baseID: 1)
+        XCTAssertNotNil(store.useMint())
+        XCTAssertNil(store.useMint())
+        XCTAssertEqual(store.state.active?.profile?.effectiveFriendship, 55)
+        XCTAssertEqual(store.useRareCandy(count: 2), .progressed)
+        let growing = try XCTUnwrap(store.state.active?.profile)
+        XCTAssertEqual(growing.effectiveFriendship, 25 + (growing.friendshipGrowthCredit ?? 0))
+        XCTAssertTrue(store.useRedMaple(entryID: profile.instanceID))
+        XCTAssertTrue(store.useShinyMedicine(entryID: profile.instanceID))
+        XCTAssertEqual(store.state.dex.first?.profile?.effectiveFriendship, 60)
+        XCTAssertEqual(store.state.active?.profile?.effectiveFriendship, growing.effectiveFriendship)
+    }
+
+    func testReleasedShinySpriteCreditsAnOwnedPrimaryPet() throws {
+        var initial = CompanionState()
+        var profile = PokemonProfile.generate(seed: 1)
+        profile.friendship = 100
+        initial.representativeSpeciesID = 1
+        initial.dex = [
+            DexEntry(id: "owned", baseID: 1, finalID: 1, chainOrder: [1], rarity: .common,
+                     caughtAt: nil, profile: profile),
+            DexEntry(id: "released", baseID: 1, finalID: 1, chainOrder: [1], rarity: .common,
+                     caughtAt: nil, isShiny: true, profile: profile, releasedAt: Date())
+        ]
+        let (store, _, _) = try fixture(initial)
+        XCTAssertTrue(store.representativeSubject.isShiny)
+        store.setFloatingFriendshipVisibility(true, slot: .primary)
+        store.petFloatingFriendship(.primary)
+        store.setFloatingFriendshipVisibility(false, slot: .primary)
+        XCTAssertEqual(store.state.dex.first?.profile?.effectiveFriendship, 101)
+        XCTAssertEqual(store.state.dex.last?.profile?.effectiveFriendship, 100)
     }
 
     func testEveryDifficultyAndRepeatHatchGraduatesAtLevel100() async throws {
@@ -53,10 +117,12 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
                     await s.hatch(baseID: 1)
                     XCTAssertEqual(s.state.active?.hasGrowthBoost, repeated)
                     XCTAssertEqual(s.state.active?.profile?.level, 5)
+                    XCTAssertEqual(s.state.active?.profile?.friendship, 70)
                     await s.loadPokemonDetails(speciesID: forms)
                     for _ in 0..<forms { s.applyUsage(s.tokensToNext) }
                     XCTAssertNil(s.state.active)
                     XCTAssertEqual(s.state.dex.last?.profile?.level, 100)
+                    XCTAssertEqual(s.state.dex.last?.profile?.friendship, 150)
                     XCTAssertEqual(s.state.dex.last?.profile?.growthTokens, 750_000_000)
                     XCTAssertEqual(s.state.dex.last?.profile?.moves.map(\.name), ["final-\(forms)"])
                 }
@@ -72,11 +138,13 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
         s.applyUsage(93_750_000)
         let profile = try XCTUnwrap(s.state.active?.profile)
         XCTAssertEqual(profile.level, 52)
+        XCTAssertEqual(profile.friendship, 110)
         s.setGrowthDifficulty(2)
         XCTAssertEqual(s.state.active?.profile?.level, 52)
         let reloaded = CompanionStore(provider: GrowthProfileProvider(forms: 1), fileURL: file, defaults: defaults)
         XCTAssertEqual(reloaded.state.active?.profile?.instanceID, profile.instanceID)
         XCTAssertEqual(reloaded.state.active?.profile?.ivs, profile.ivs)
+        XCTAssertEqual(reloaded.state.active?.profile?.friendship, 110)
         XCTAssertEqual(reloaded.state.active?.profile?.level, 52)
         s.setGrowthDifficulty(0.1)
         XCTAssertEqual(s.progress, 0.5, accuracy: 0.000001)
@@ -106,6 +174,7 @@ final class ProfileGrowthIntegrationTests: XCTestCase {
         let (s, _, _) = try fixture(seed, difficulty: 0.1)
         XCTAssertEqual(s.state.active?.profile?.growthTokens, 250_000_000)
         XCTAssertEqual(s.state.active?.profile?.level, 36)
+        XCTAssertEqual(s.state.active?.profile?.effectiveFriendship, 255)
     }
 
     func testOfflineOverflowCatchesUpWhenLineLoads() async throws {

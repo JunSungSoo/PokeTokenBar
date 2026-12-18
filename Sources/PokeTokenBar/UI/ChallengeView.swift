@@ -13,6 +13,9 @@ import SwiftUI
     var onShowStats:()->Void
     var onLayout:(BattleContentMeasurement)->Void
     var onState:()->Void
+    @State private var setupQuery = ""
+    @State private var rewardTargetQuery = ""
+    @State private var replacementQuery = ""
     @State private var editingItem:DexEntry?
     private var l:L {model.store.l}
     var body:some View {
@@ -88,7 +91,12 @@ import SwiftUI
         }
         .onAppear{model.synchronizeChampionAward()}
         .onChange(of:model.screen,initial:true){_,screen in
-            if screen == .reward {model.configureRewardSelection()}
+            if screen == .setup { setupQuery = "" }
+            if screen == .reward {
+                rewardTargetQuery = ""
+                replacementQuery = ""
+                model.configureRewardSelection()
+            }
             if screen == .championReward {model.configureChampionReward()}
             onState()
         }
@@ -131,7 +139,12 @@ import SwiftUI
             }
             Text(l.battleFinalOnly).font(.caption).foregroundStyle(.secondary)
             Text(l.battleDuplicateSpecies).font(.caption).foregroundStyle(.secondary)
-            ForEach(model.candidates){entry in
+            PokemonSearchField(language: model.store.language, query: $setupQuery)
+            let visibleCandidates = PokemonSelectionSearch.entries(model.candidates, query: setupQuery)
+            if !model.candidates.isEmpty && visibleCandidates.isEmpty {
+                Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(visibleCandidates){entry in
                 let selected=model.selectedIDs.contains(entry.id)
                 let duplicate=BattleTeamBuilder.hasSelectedSpecies(entry,selectedIDs:model.selectedIDs,entries:model.candidates)
                 Button{model.select(entry.id)}label:{
@@ -205,7 +218,11 @@ import SwiftUI
         }
     }
     private var reward:some View {
-        VStack(alignment:.leading,spacing:16) {
+        let needsTarget = model.rewardKind != .allHeal && model.rewardKind != .buff && model.rewardKind != .points
+        let visibleReplacements = model.rewardKind == .replace
+            ? PokemonSelectionSearch.entries(model.replacements, query: replacementQuery)
+            : []
+        return VStack(alignment:.leading,spacing:16) {
             opponent
             ChallengeShopView(model:model)
             Divider()
@@ -237,7 +254,11 @@ import SwiftUI
                 }
                 if model.rewardKind == .replace {
                     Text(l.challengeIncoming).font(.headline)
-                    ForEach(model.replacements){entry in
+                    PokemonSearchField(language: model.store.language, query: $replacementQuery)
+                    if !model.replacements.isEmpty && visibleReplacements.isEmpty {
+                        Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
+                    }
+                    ForEach(visibleReplacements){entry in
                         Button{model.incomingID=entry.id}label:{
                             HStack {
                                 Image(systemName:model.incomingID==entry.id ? "checkmark.circle.fill":"circle")
@@ -250,7 +271,10 @@ import SwiftUI
                 }
                 HStack {
                     Button(l.challengeApplyReward){Task{await model.applyReward()}}.buttonStyle(.borderedProminent)
-                        .disabled(!model.canApplyReward).accessibilityIdentifier("challenge-apply-reward")
+                        .disabled(!model.canApplyReward
+                            || (needsTarget && !visibleRewardTeam.contains { $0.id == model.rewardPokemonID })
+                            || (model.rewardKind == .replace && !visibleReplacements.contains { $0.id == model.incomingID }))
+                        .accessibilityIdentifier("challenge-apply-reward")
                     if model.building{ProgressView().controlSize(.small)}
                 }
             } else {
@@ -273,9 +297,21 @@ import SwiftUI
             HStack{Button(l.challengeNew){model.newChallenge()}.buttonStyle(.borderedProminent);Spacer();Button(l.quit,action:onClose)}
         }
     }
-    private func roster(selectable:Bool)->some View {
+    private var visibleRewardTeam: [BattlePokemon] {
+        PokemonSelectionSearch.roster(model.run?.team ?? [], query: rewardTargetQuery, speciesID: \.speciesID)
+    }
+
+    @ViewBuilder private func roster(selectable:Bool)->some View {
+        let team = model.run?.team ?? []
+        let visibleTeam = selectable ? visibleRewardTeam : team
+        if selectable {
+            PokemonSearchField(language: model.store.language, query: $rewardTargetQuery)
+            if !team.isEmpty && visibleTeam.isEmpty {
+                Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
+            }
+        }
         LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:3),spacing:8) {
-            ForEach(model.run?.team ?? []){pokemon in
+            ForEach(visibleTeam){pokemon in
                 let resource=model.run?.resources.first{$0.id==pokemon.id}
                 Button{if selectable{model.rewardPokemonID=pokemon.id;model.rewardMove=0}}label:{
                     VStack(spacing:5) {

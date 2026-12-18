@@ -66,6 +66,7 @@ final class BattleCoordinator {
     private(set) var identity: BattleIdentity
     var onBattleWindow: (() -> Void)?
     var onStopMusic: (() -> Void)?
+    @ObservationIgnored weak var friendshipStore: CompanionStore?
     @ObservationIgnored private var transport: (any BattleLink)?
     @ObservationIgnored private let identityDefaults: UserDefaults
     @ObservationIgnored private let linkFactory: (BattleIdentity, BattleMode) -> any BattleLink
@@ -315,8 +316,15 @@ final class BattleCoordinator {
               team.allSatisfy({ registeredTeam.contains($0) }) else {
             error = "Invalid battle lineup"; return
         }
-        ownTeam = team; localReady = true; error = nil
-        var message = wire("ready"); message.mode = mode; message.team = team; send(message)
+        friendshipStore?.flushFloatingFriendshipTime()
+        let ratings = friendshipStore?.battleFriendshipRatings() ?? [:]
+        ownTeam = team.map { member in
+            var member = member
+            member.friendship = ratings[member.id] ?? member.friendship
+            return member
+        }
+        localReady = true; error = nil
+        var message = wire("ready"); message.mode = mode; message.team = ownTeam; send(message)
         beginIfReady()
     }
     func unready() {
@@ -334,7 +342,12 @@ final class BattleCoordinator {
         if isHost {
             do {
                 let engine = BattleEngineProcess(); self.engine = engine
-                try engine.start(mode: mode, teams: [ownTeam, peerTeam])
+                let teams = [ownTeam, peerTeam].map { team in
+                    team.enumerated().map { index, member in
+                        index < mode.battleSize ? member.withLineupFriendship(member.friendship) : member
+                    }
+                }
+                try engine.start(mode: mode, teams: teams)
                 engine.onFrames = { [weak self] frames in self?.engineFrames(frames) }
                 engine.onFailure = { [weak self] reason in self?.engineFailed(reason) }
                 engine.onExit = { [weak self] reason in self?.abort(reason) }
@@ -399,6 +412,8 @@ final class BattleCoordinator {
     }
     private func apply(_ next: BattleFrame) {
         timeout?.cancel(); phase = .playing
+        let lineup = ownTeam.prefix(mode.battleSize).map(\.id)
+        _ = friendshipStore?.recordFriendshipBattle(.lineup, match: "peer:\(matchID)", lineup: lineup)
         presentation.accept(next)
         frame = next
         if lastDecision != next.decisionID {
@@ -462,6 +477,11 @@ final class BattleCoordinator {
     }
     private func finish(winner: Int, reason: String) {
         guard phase != .ended else { return }
+        if winner >= 0, winner != localPlayer {
+            let lineup = ownTeam.prefix(mode.battleSize).map(\.id)
+            _ = friendshipStore?.recordFriendshipBattle(.lineup, match: "peer:\(matchID)", lineup: lineup)
+            _ = friendshipStore?.recordFriendshipBattle(.defeat, match: "peer:\(matchID)", lineup: lineup)
+        }
         outcome = winner == -1 ? (reason == "completed" ? "draw" : "interrupted") : winner == localPlayer ? "win" : "loss"
         phase = .ended; submitted = true
         if reason != "completed" { presentation.finish() }

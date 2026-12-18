@@ -59,6 +59,10 @@ final class CompanionStore {
     /// 세션 내 활성 개체 교체 감지용. await 뒤 이전 개체의 결과가 새 개체를 덮지 않게 한다.
     private var activeGeneration = 0
     private var lastAutoSnapshotDate: Date?
+    @ObservationIgnored private var visibleFriendshipSlots: Set<FloatingPetSlot> = []
+    @ObservationIgnored private var floatingFriendshipIndividuals: Set<String> = []
+    @ObservationIgnored private var floatingFriendshipSampledAt: Date?
+    @ObservationIgnored private var floatingFriendshipTimer: Task<Void, Never>?
     private(set) var availableSnapshots: [SaveSnapshot] = []
 
     // MARK: 난이도 배율 (설정 — UserDefaults)
@@ -226,6 +230,90 @@ final class CompanionStore {
         if representativeSubject != next { representativeSubject = next }
         let additional = state.reconcileAdditionalFloatingPets()
         if additionalFloatingPetSubjects != additional { additionalFloatingPetSubjects = additional }
+        refreshFloatingFriendshipIndividuals()
+    }
+
+    private func floatingFriendshipIndividual(in slot: FloatingPetSlot) -> String? {
+        if slot == .primary, state.representativeSpeciesID == nil { return state.active?.profile?.instanceID }
+        let subject = slot == .primary ? representativeSubject : additionalFloatingPetSubjects[slot]
+        guard let subject, let speciesID = subject.speciesID else { return nil }
+        let activeProfile: PokemonProfile?
+        if let active = state.active,
+           active.pathIDs.prefix(active.stageIndex + 1).contains(speciesID),
+           PokemonForm.resolved(speciesID: speciesID, form: active.form) == subject.form {
+            activeProfile = active.profile
+            if let activeProfile, active.displaysShiny == subject.isShiny { return activeProfile.instanceID }
+        } else {
+            activeProfile = nil
+        }
+        let matching = state.dex.reversed().lazy.filter {
+            !$0.isReleased && $0.profile != nil && $0.chainOrder.contains(speciesID)
+                && PokemonForm.resolved(speciesID: speciesID, form: $0.form) == subject.form
+        }
+        if let entry = matching.first(where: { $0.isShiny == subject.isShiny }) { return entry.id }
+        // The primary slot can display a shiny sprite from released history.
+        return activeProfile?.instanceID ?? matching.first?.id
+    }
+
+    func setFloatingFriendshipVisibility(_ visible: Bool, slot: FloatingPetSlot) {
+        if visible {
+            guard visibleFriendshipSlots.insert(slot).inserted else { return }
+        } else {
+            guard visibleFriendshipSlots.remove(slot) != nil else { return }
+        }
+        refreshFloatingFriendshipIndividuals()
+    }
+
+    private func refreshFloatingFriendshipIndividuals() {
+        let individuals = Set(visibleFriendshipSlots.compactMap { floatingFriendshipIndividual(in: $0) })
+        guard individuals != floatingFriendshipIndividuals else { return }
+        flushFloatingFriendshipTime()
+        floatingFriendshipIndividuals = individuals
+        floatingFriendshipSampledAt = individuals.isEmpty ? nil : clock()
+        if individuals.isEmpty {
+            floatingFriendshipTimer?.cancel()
+            floatingFriendshipTimer = nil
+        } else if floatingFriendshipTimer == nil {
+            floatingFriendshipTimer = Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                    guard let self else { return }
+                    self.flushFloatingFriendshipTime()
+                }
+            }
+        }
+    }
+
+    func flushFloatingFriendshipTime() {
+        let now = clock()
+        guard let previous = floatingFriendshipSampledAt, now > previous else { return }
+        var next = state
+        let changed = next.updateFriendship(for: floatingFriendshipIndividuals) {
+            $0.addFloatingFriendshipTime(now.timeIntervalSince(previous))
+        }
+        if !changed || persistState(next) { floatingFriendshipSampledAt = now }
+    }
+
+    func petFloatingFriendship(_ slot: FloatingPetSlot) {
+        guard visibleFriendshipSlots.contains(slot), let individual = floatingFriendshipIndividual(in: slot) else { return }
+        flushFloatingFriendshipTime()
+        var next = state
+        if next.updateFriendship(for: [individual], applying: { $0.adjustFriendship(by: 1) }) {
+            _ = persistState(next)
+        }
+    }
+
+    func recordFriendshipBattle(_ event: FriendshipBattleEvent, match: String, lineup: [String]) -> Bool {
+        if state.friendshipBattleReceipts?.contains(event.receipt(for: match)) == true { return true }
+        flushFloatingFriendshipTime()
+        var next = state
+        return !next.recordFriendshipBattle(event, match: match, lineup: lineup) || persistState(next)
+    }
+
+    func battleFriendshipRatings() -> [String: Int] {
+        state.dex.reduce(into: [:]) { ratings, entry in
+            if !entry.isReleased, let profile = entry.profile { ratings[entry.id] = profile.effectiveFriendship }
+        }
     }
 
     /// nil 은 자동 추적. 도감에 없는 id 는 저장하지 않는다 — UI 밖 호출이나 손상된 입력도 같은
@@ -672,6 +760,11 @@ final class CompanionStore {
         func matches(_ entry: DexEntry) -> Bool {
             matches(ids: [entry.baseID, entry.finalID] + entry.chainOrder,
                     names: entry.names?.values.flatMap(\.values) ?? [])
+        }
+
+        func matchesPokemon(speciesID: Int, names: [String] = []) -> Bool {
+            let catalogNames = BattleTextCatalog.shared.species[String(speciesID)].map { Array($0.values) } ?? []
+            return matches(ids: [speciesID], names: names + catalogNames)
         }
 
         private func matches(ids: [Int], names: [String]) -> Bool {
@@ -1167,7 +1260,7 @@ final class CompanionStore {
 
     private func graduate() {
         guard var a = state.active else { return }
-        a.profile?.advanceGrowth(to: PokemonBalance.graduationTotal(a.rarity), rarity: a.rarity)
+        state.awardFriendshipCandy(a.profile?.advanceGrowth(to: PokemonBalance.graduationTotal(a.rarity), rarity: a.rarity))
         if let details = pokemonDetailsByID[a.currentID] { a.profile?.enrich(with: details, form: a.form) }
         let finalID = a.currentID
         state.collectedFinals.insert("\(a.baseID):\(finalID)")
@@ -1281,8 +1374,11 @@ final class CompanionStore {
             let needed = remaining / RareCandy.xp + (remaining % RareCandy.xp == 0 ? 0 : 1)
             consumed = min(consumed, needed)
         }
+        guard consumed > 0 else { return .unavailable }
+        flushFloatingFriendshipTime()
         let xp = consumed * RareCandy.xp
         state.inventory[ItemKind.rareCandy.rawValue] = rareCandyCount - consumed
+        state.active?.profile?.adjustFriendship(by: -15 * consumed)
         let beforeStage = state.active?.stageIndex ?? 0
         // 진화 안 될 때(부분 진행)도 즉시 "+XP" 피드백 — CompanionHeader 가 연출과 별개로 표시.
         candyFeedbackAmount = xp
@@ -1304,10 +1400,12 @@ final class CompanionStore {
     @discardableResult
     func useMint() -> PokemonNature? {
         guard canUseMint, state.active != nil else { return nil }
+        flushFloatingFriendshipTime()
         let cur = state.active!.nature
         let pool = PokemonNature.allCases.filter { $0 != cur }   // cur=nil(구버전 개체)이면 25종 전체
         let new = pool[Int(rng.next() % UInt64(pool.count))]
         state.active!.nature = new
+        state.active?.profile?.adjustFriendship(by: -15)
         state.inventory[ItemKind.mint.rawValue] = itemCount(.mint) - 1
         mintFeedbackNature = new
         mintFeedbackSeq += 1
@@ -1324,10 +1422,13 @@ final class CompanionStore {
     func useRedMaple(entryID: String) -> Bool {
         guard itemCount(.redMaple) > 0,
               let index=state.dex.firstIndex(where:{$0.id == entryID && !$0.isReleased}),
-              var profile=state.dex[index].profile else { return false }
+              state.dex[index].profile != nil else { return false }
+        flushFloatingFriendshipTime()
+        guard var profile = state.dex[index].profile else { return false }
         profile.ivs=PokemonIVs(hp:Int(rng.next()%32),attack:Int(rng.next()%32),
             defense:Int(rng.next()%32),specialAttack:Int(rng.next()%32),
             specialDefense:Int(rng.next()%32),speed:Int(rng.next()%32))
+        profile.adjustFriendship(by: -15)
         state.dex[index].profile=profile
         state.inventory[ItemKind.redMaple.rawValue]=itemCount(.redMaple)-1
         save()
@@ -1348,17 +1449,24 @@ final class CompanionStore {
               let index = state.dex.firstIndex(where: { $0.id == entryID && !$0.isReleased && !$0.isShiny }) else {
             return false
         }
+        flushFloatingFriendshipTime()
         var next = state
         next.dex[index].isShiny = true
+        next.dex[index].profile?.adjustFriendship(by: -15)
         next.inventory[ItemKind.shinyMedicine.rawValue] = count - 1
         return commitShinyMedicine(next)
     }
 
     private func commitShinyMedicine(_ next: CompanionState) -> Bool {
+        guard persistState(next) else { return false }
+        refreshRepresentativeSubject()
+        return true
+    }
+
+    private func persistState(_ next: CompanionState) -> Bool {
         do {
             try JSONEncoder().encode(next).write(to: fileURL, options: .atomic)
             state = next
-            refreshRepresentativeSubject()
             return true
         } catch {
             return false
@@ -1895,6 +2003,7 @@ final class CompanionStore {
         }
         let evolutionPlan = makeEvolutionPlan(from: line.tree, baseID: line.baseID)
         var profile = PokemonProfile.generate(seed: rng.next())
+        profile.friendship = PokemonProfile.startingFriendship
         if let details = pokemonDetailsByID[line.baseID] { profile.enrich(with: details) }
         let hasGrowthBoost = state.hasCollectedFinal(forBaseID: line.baseID)
         let form = pendingForm ?? rollLineForm(baseID: line.baseID)
@@ -2573,7 +2682,7 @@ final class CompanionStore {
         let fraction = min(1, max(0, Double(active.usedAtStage) / Double(max(1, stageThreshold(for: active)))))
         let candidate = min(PokemonBalance.graduationTotal(active.rarity),
                             completed + Int((Double(standardPhase) * fraction).rounded(.down)))
-        profile.advanceGrowth(to: candidate, rarity: active.rarity)
+        state.awardFriendshipCandy(profile.advanceGrowth(to: candidate, rarity: active.rarity))
         if let details = pokemonDetailsByID[active.currentID] { profile.enrich(with: details, form: active.form) }
         active.profile = profile
         state.active = active
@@ -2757,6 +2866,7 @@ final class CompanionStore {
             try session.validate(catalog: SafariCatalog.load())
             if session.phase == .finished && !session.claimed {
                 if var pokemon = session.carried {
+                    if pokemon.profile.friendship == nil { pokemon.profile.friendship = PokemonProfile.startingFriendship }
                     if let details = pokemonDetailsByID[pokemon.species.id] { pokemon.profile.enrich(with: details) }
                     if !next.dex.contains(where: { $0.id == pokemon.id }) {
                         next.dex.append(DexEntry(id: pokemon.id, baseID: pokemon.species.id, finalID: pokemon.species.id,

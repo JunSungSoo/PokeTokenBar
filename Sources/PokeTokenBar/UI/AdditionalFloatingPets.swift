@@ -215,9 +215,11 @@ private final class AdditionalFloatingPetWindow {
         if saved == nil, !screens.isEmpty { position.save(frame.origin) }
         if hosting?.isDragging != true, panel.frame != frame { panel.setFrame(frame, display: true) }
         if !panel.isVisible { panel.orderFrontRegardless() }
+        companion.setFloatingFriendshipVisibility(panel.isVisible, slot: position.slot)
     }
 
     func hide() {
+        companion.setFloatingFriendshipVisibility(false, slot: position.slot)
         heartExpiry?.cancel()
         heartExpiry = nil
         hearts.isShowing = false
@@ -227,6 +229,7 @@ private final class AdditionalFloatingPetWindow {
 
     private func stroke() {
         hearts.isShowing = true
+        companion.petFloatingFriendship(position.slot)
         heartExpiry?.cancel()
         heartExpiry = Task { @MainActor [weak self] in
             try? await Task.sleep(for: FloatingPetController.heartDuration)

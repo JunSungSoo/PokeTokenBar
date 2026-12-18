@@ -6,6 +6,7 @@ struct BattleRosterPresetEditor: View {
     let mode: BattleMode
     @Environment(\.dismiss) private var dismiss
     @AppStorage(BattleRosterPresets.storageKey) private var saved = Data()
+    @State private var searchQuery = ""
     @State private var slot = 1
     @State private var ids: [String] = []
     @State private var itemOverrides: [String: String] = [:]
@@ -38,9 +39,14 @@ struct BattleRosterPresetEditor: View {
                 Spacer()
                 Text("\(ids.count)/\(mode.teamSize)").monospacedDigit()
             }
+            PokemonSearchField(language: store.language, query: $searchQuery)
+            let visibleCandidates = PokemonSelectionSearch.entries(candidates, query: searchQuery)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
-                    ForEach(candidates) { entry in
+                    if !candidates.isEmpty && visibleCandidates.isEmpty {
+                        Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
+                    }
+                    ForEach(visibleCandidates) { entry in
                         let position = ids.firstIndex(of: entry.id)
                         HStack {
                             row(entry, position: position) {

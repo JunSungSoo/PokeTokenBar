@@ -73,3 +73,26 @@ test('disabled move reasons and ongoing effects use own authoritative state only
   assert.ok(!battle.frame(0).own[0].effects.includes('taunt'));
   assert.equal(battle.frame(0).slots[0].moves[1].disableReason, undefined);
 });
+
+test('individual friendship changes Return and Frustration power and damage', () => {
+  for (const mode of ['singles', 'doubles']) {
+    function withFriendship(friendship) {
+      const own = team('a', 'Smeargle', 'Own Tempo', ['return', 'frustration']);
+      if (friendship !== undefined) own[0].friendship = friendship;
+      return new OwnedBattle(mode, [own, team('b', 'Snorlax', 'Immunity')], [1, 2, 3, 4], {profile:'challenge'});
+    }
+    const low = withFriendship(70), high = withFriendship(255), legacy = withFriendship();
+    assert.equal(legacy.battle.sides[0].active[0].happiness, 255);
+    assert.deepEqual(legacy.frame(0).slots[0].moves.map(move => move.power), [102, 1]);
+    assert.deepEqual(legacy.frame(0, {inspectDefaultFriendship: false}).slots[0].moves.map(move => move.power), [0, 0]);
+    assert.deepEqual(low.frame(0).slots[0].moves.map(move => move.power), [28, 74]);
+    assert.deepEqual(high.frame(0).slots[0].moves.map(move => move.power), [102, 1]);
+    for (const [weak, strong, move] of [[low, high, 'return'], [high, low, 'frustration']]) {
+      const damage = ({battle}) => battle.actions.getDamage(battle.sides[0].active[0], battle.sides[1].active[0],
+        {...battle.dex.getActiveMove(move), willCrit: false}, true);
+      assert.ok(damage(weak) < damage(strong), move);
+    }
+    assert.throws(() => withFriendship(256), /Invalid friendship/);
+    assert.throws(() => withFriendship(70.5), /Invalid friendship/);
+  }
+});

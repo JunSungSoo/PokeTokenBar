@@ -32,12 +32,18 @@ private struct ModernRegistrationDetails:PokemonDetailProviding {
             var profile=PokemonProfile.generate(seed:UInt64(id));profile.level=50
             profile.abilityName=details.abilities[0].name;profile.abilitySlot=1
             profile.moves=[.init(name:"protect",learnedAtLevel:1)]
+            if id == 94 {
+                profile.friendship = 70
+                profile.moves += [.init(name: "return", learnedAtLevel: 1), .init(name: "frustration", learnedAtLevel: 1)]
+            }
             entries.append(DexEntry(id:"registration-\(id)",baseID:id,finalID:id,chainOrder:[id],rarity:.common,caughtAt:Date(),profile:profile))
         }
         for mode in BattleMode.allCases {
             let team=try await BattleTeamBuilder.build(ids:entries.map(\.id),entries:entries,mode:mode,language:.ko,provider:provider)
             XCTAssertEqual(team.count,6);XCTAssertEqual(team[4].ability,"Levitate")
-            XCTAssertEqual(team[4].moves,["protect"])
+            XCTAssertEqual(team[4].moves, ["protect", "return", "frustration"])
+            XCTAssertEqual(team[4].friendship, 70)
+            XCTAssertEqual(team[0].friendship, 255)
             let engine=BattleEngineProcess();defer{engine.stop()}
             let ordered=[team[4]]+team.enumerated().filter{$0.offset != 4}.map(\.element)
             var frames:[BattleFrame]=[]
@@ -49,6 +55,7 @@ private struct ModernRegistrationDetails:PokemonDetailProviding {
             XCTAssertEqual(frames.first?.own.first?.speciesID,94)
             XCTAssertEqual(BattleTextCatalog.key(frames.first?.own.first?.ability ?? ""),"levitate")
             XCTAssertEqual(frames.first?.own.first?.stats,team[4].stats)
+            XCTAssertEqual(frames.first?.slots.first?.moves.dropFirst().map(\.power), [28, 74])
         }
         XCTAssertEqual(entries[4].profile?.abilityName,"cursed-body","Building must not overwrite the saved collection")
     }

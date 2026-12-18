@@ -2,7 +2,7 @@
 const {Battle, Dex, Pokemon} = require('pokemon-showdown');
 const crypto = require('node:crypto');
 const {battleDex,heldItem,allowed:allowedItems,allowedFairyMoves}=require('./held-items.cjs');
-const REVISION = 'ptb-bw2-owned-stats-v1/showdown-0.11.11/move-details-v1/species-clause-v1/effects-v2/stats-stages-v1/move-targets-v1/final-team-v1/six-hidden-order-v1/field-state-v1/event-notices-v1/field-timers-v1/move-accuracy-v1/bring-six-pick-three-four-v1/public-roster-preview-v1/locked-roster-v1/action-scenes-v1/held-items-mega-v1/item-clause-v1/gen6-fairy-moves-v1/stage-modifier-notices-v1/fairy-feather-v1/challenge-state-v1/challenge-mega-cpu-v1/challenge-rewards-v3';
+const REVISION = 'ptb-bw2-owned-stats-v1/showdown-0.11.11/move-details-v1/species-clause-v1/effects-v2/stats-stages-v1/move-targets-v1/final-team-v1/six-hidden-order-v1/field-state-v1/event-notices-v1/field-timers-v1/move-accuracy-v1/bring-six-pick-three-four-v1/public-roster-preview-v1/locked-roster-v1/action-scenes-v1/held-items-mega-v1/item-clause-v1/gen6-fairy-moves-v1/stage-modifier-notices-v1/fairy-feather-v1/challenge-state-v1/challenge-mega-cpu-v1/challenge-rewards-v3/friendship-v1';
 const {validateResources,initializeResources,resourcesFor}=require('./challenge-state.cjs');
 const challengeBuffs=require('./challenge-buffs.cjs');
 const doublesPolicy=require('./challenge-doubles-policy.cjs');
@@ -13,13 +13,16 @@ const inspectedVolatiles = [
   'torment', 'healblock', 'embargo', 'perishsong', 'yawn', 'ingrain', 'aquaring',
   'attract', 'partiallytrapped', 'trapped', 'recharge', 'choicelock'
 ];
-function inspectedMove(battle, pokemon, move) {
+function inspectedMove(battle, pokemon, move, inspectDefaultFriendship) {
   const current = {...move};
   // These type callbacks only inspect the user's own state and public weather.
   if (['weatherball', 'hiddenpower', 'judgment', 'technoblast', 'naturalgift'].includes(move.id)) {
     move.onModifyType?.call(battle, current, pokemon);
   }
   if (move.id === 'hiddenpower') current.basePower = pokemon.hpPower;
+  if ((inspectDefaultFriendship || pokemon.set.happiness !== undefined) && ['return', 'frustration'].includes(move.id)) {
+    current.basePower = move.basePowerCallback.call(battle, pokemon);
+  }
   if (move.id === 'weatherball' && ['sunnyday', 'raindance', 'sandstorm', 'hail'].includes(pokemon.effectiveWeather())) {
     current.basePower *= 2;
   }
@@ -71,11 +74,14 @@ function validateTeam(team, count, carried = false, npc = false) {
       if (!move.exists || (move.gen > 5 && !allowedFairyMoves.has(move.id))) throw Error(`Unsupported move: ${name}`);
     }
     if (!keys.every(k => Number.isInteger(mon.ivs?.[k]) && mon.ivs[k] >= 0 && mon.ivs[k] <= 31)) throw Error('Invalid IVs');
+    if (mon.friendship != null && (!Number.isInteger(mon.friendship) || mon.friendship < 0 || mon.friendship > 255)) {
+      throw Error('Invalid friendship');
+    }
     const nature = dex.natures.get(mon.nature);
     if (!nature.exists) throw Error('Invalid nature');
     return {name: species.name, species: species.name, level: mon.level, gender: mon.gender || '',
       ability: ability.name, nature: nature.name, moves: mon.moves, ivs: mon.ivs,
-      evs: Object.fromEntries(keys.map(k => [k,0])), shiny: !!mon.shiny, item,
+      evs: Object.fromEntries(keys.map(k => [k,0])), shiny: !!mon.shiny, item, happiness: mon.friendship ?? undefined,
       ptbCPURecoveryThreshold:npc && species.num===150 && Number.isFinite(mon.cpuRecoveryThreshold) && mon.cpuRecoveryThreshold>0 && mon.cpuRecoveryThreshold<1 ? mon.cpuRecoveryThreshold:undefined,
       ptbMegaStats:allowedItems.get(item)?.mega?.stats, ptbStats: {...mon.stats}, ptbBaseStats: {...species.baseStats}, ptbID: mon.id, ptbOrder:index, ptbForm: mon.form, ptbMoves: mon.moves};
   });
@@ -247,7 +253,8 @@ class OwnedBattle {
   runCPU() {
     if(this.profile!=='challenge')throw Error('CPU is only available in challenge');
     for(let i=0;i<12;i++){
-      const frame=this.frame(1);if(frame.waiting||frame.ended)return;
+      // Keep legacy move scoring stable when replaying saved challenge decisions.
+      const frame=this.frame(1,{inspectDefaultFriendship:false});if(frame.waiting||frame.ended)return;
       if(this.battle.gameType==='doubles'){
         const actions=this.doublesPolicyRevision!==doublesPolicy.PREVIOUS_REVISION ?
           doublesPolicy.chooseActions(this.battle.dex,frame) : null;
@@ -325,7 +332,7 @@ class OwnedBattle {
     };
     return {turn:b.turn,own:side.pokemon.map(p=>mon(p,true)),foe:side.foe.active.filter(Boolean).map(p=>mon(p,false)),field,foeTeamStatus};
   }
-  frame(player) {
+  frame(player, {inspectDefaultFriendship = true} = {}) {
     const b=this.battle, side=b.sides[player], request=side.activeRequest || {};
     const appearance = target => target.side === side ? target : (target.illusion || target);
     const visibleTypes = target => {
@@ -348,7 +355,7 @@ class OwnedBattle {
       return {slot:i, mustSwitch:force, canPass: request.forceSwitch ? !force : !p || p.fainted,
         trapped:!!data?.trapped,canMegaEvo:!!data?.canMegaEvo,
         moves:(data?.moves || []).map((m,j) => {
-          const move=inspectedMove(b,p,b.dex.moves.get(m.id)), type=move.type;
+          const move=inspectedMove(b,p,b.dex.moves.get(m.id),inspectDefaultFriendship), type=move.type;
           const ignoresTypeMatchup = move.id === 'struggle';
           const stored = p.moveSlots.find(slot => slot.id === m.id);
           const disableReason = m.pp === 0 ? 'pp' : m.disabled ? Dex.toID(stored?.disabledSource || 'unavailable') : undefined;

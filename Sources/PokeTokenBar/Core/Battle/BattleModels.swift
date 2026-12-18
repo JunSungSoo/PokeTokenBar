@@ -24,6 +24,7 @@ struct BattlePokemon: Codable, Sendable, Identifiable, Equatable {
     var item: String? = nil
     /// Explicit NPC tactic, frozen with the challenge opponent checkpoint.
     var cpuRecoveryThreshold:Double? = nil
+    var friendship: Int? = nil
 }
 
 /// The public six-member preview intentionally has no moves, ability, IVs or stats.
@@ -310,7 +311,8 @@ enum BattleTeamBuilder {
                 displayName: entry.names?[entry.finalID].flatMap { language.resolveName($0) } ?? details.name,
                 level: profile.level, ability: ability, abilitySlot: profile.abilitySlot, nature: entry.nature?.rawValue ?? "hardy",
                 gender: profile.gender == .male ? "M" : profile.gender == .female ? "F" : "",
-                shiny: entry.isShiny, form: resolved, ivs: ivs, stats: stats, moves: profile.moves.map(\.name),item:heldItems[entry.id]))
+                shiny: entry.isShiny, form: resolved, ivs: ivs, stats: stats, moves: profile.moves.map(\.name),
+                item: heldItems[entry.id], friendship: profile.effectiveFriendship))
         }
         guard !BattleHeldItems.hasDuplicates(team) else {throw BattleFailure.invalidTeam(L(language).battleDuplicateItem)}
         let abilities = try await BattleEngineProcess.validate(mode: mode, team: team,memberOnly:memberOnly)

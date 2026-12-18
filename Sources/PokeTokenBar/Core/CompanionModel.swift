@@ -749,6 +749,7 @@ struct CompanionState: Codable, Sendable {
     var safariSession: SafariSession? = nil
     var challengeCashClaims:[String:Int]? = nil
     var challengeShinyClaims:[String:String]? = nil
+    var friendshipBattleReceipts: Set<String>? = nil
     // 소유한 (base,final) 쌍 — 분기 다양성용
     var collectedFinals: Set<String> = []
     var language: AppLanguage = .systemDefault   // 신규 설치 = 시스템 로케일
@@ -804,6 +805,7 @@ struct CompanionState: Codable, Sendable {
         safariSession = c.lenientOptional(SafariSession.self, forKey: .safariSession)
         challengeCashClaims = try? c.decodeIfPresent([String:Int].self,forKey:.challengeCashClaims)
         challengeShinyClaims = try? c.decodeIfPresent([String:String].self,forKey:.challengeShinyClaims)
+        friendshipBattleReceipts = c.lenientOptional(Set<String>.self, forKey: .friendshipBattleReceipts)
         collectedFinals    = c.lenient(Set<String>.self, forKey: .collectedFinals, default: [])
         language           = c.lenient(AppLanguage.self, forKey: .language, default: .systemDefault)
         inventory          = c.lenient([String: Int].self, forKey: .inventory, default: [:])

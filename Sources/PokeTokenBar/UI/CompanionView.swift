@@ -1974,6 +1974,7 @@ struct PokemonDetailView: View {
                 valuePair(store.l.level, "\(profile.level)")
                 valuePair(store.l.gender, store.l.genderLabel(profile.gender))
                 valuePair(store.l.nature, entry.nature?.name(store.language) ?? "—")
+                valuePair(store.l.pokemonFriendship, "\(profile.effectiveFriendship)/\(PokemonProfile.maximumFriendship)")
             }
             if let prayers = entry.prayers, prayers.count > 0 {
                 VStack(alignment: .leading, spacing: 2) {

@@ -106,6 +106,9 @@ struct ChallengeEncounterCatalog: Decodable, Sendable {
     private var replayQueue: [BattleDecision]=[]
     private var replaying=false
     private var pending: BattleDecision?
+    @ObservationIgnored weak var friendshipStore: CompanionStore? {
+        didSet { try? synchronizeForfeitFriendship() }
+    }
     init(save:ChallengeRunStore,catalog:ChallengeEncounterCatalog,testControlsEnabled:Bool=ChallengeTestMode.enabled)throws {
         guard save.mode == catalog.mode else { throw ChallengeFailure.incompatibleVersion }
         self.testControlsEnabled=testControlsEnabled;self.save=save;self.catalog=catalog
@@ -115,21 +118,29 @@ struct ChallengeEncounterCatalog: Decodable, Sendable {
         }
     }
     func start(team:[BattlePokemon])throws {
-        try save.start(team:team,catalogVersion:catalog.version,encounterCount:catalog.encounters.count)
+        try prepareRun(team: team)
         try startEncounter()
+    }
+    func prepareRun(team: [BattlePokemon]) throws {
+        try synchronizeForfeitFriendship()
+        try save.start(team: team, catalogVersion: catalog.version, encounterCount: catalog.encounters.count)
     }
     func startEncounter()throws {
         guard let run=save.run,run.phase == .ready || run.phase == .intermission else{throw ChallengeFailure.invalidState}
         if run.phase == .intermission {try save.advance()}
         guard let updated=save.run else{throw ChallengeFailure.invalidState}
         let opponent=catalog.encounters[updated.encounterIndex].team
-        try save.beginEncounter(opponent:opponent,seed:(0..<4).map{_ in UInt16.random(in:0...UInt16.max)},policyRevision:ChallengeEncounterCatalog.policyRevision(mode:save.mode),useDoublesLineup:true)
+        friendshipStore?.flushFloatingFriendshipTime()
+        try save.beginEncounter(opponent:opponent,seed:(0..<4).map{_ in UInt16.random(in:0...UInt16.max)},
+                                policyRevision:ChallengeEncounterCatalog.policyRevision(mode:save.mode),useDoublesLineup:true,
+                                friendshipRatings: friendshipStore?.battleFriendshipRatings() ?? [:])
         try launch(replay:false)
     }
     func resume()throws {try launch(replay:true)}
     private func launch(replay:Bool)throws {
         guard let run=save.run,run.phase == .battling,let checkpoint=run.checkpoint,
-              (checkpoint.engineRevision==BattleEngineProcess.revision || checkpoint.engineRevision==BattleEngineProcess.previousRewardRevision || (checkpoint.engineRevision==BattleEngineProcess.previousChallengeRevision && (checkpoint.initialBuffs ?? []).isEmpty)),
+              ([BattleEngineProcess.revision, BattleEngineProcess.previousFriendshipRevision, BattleEngineProcess.previousRewardRevision].contains(checkpoint.engineRevision)
+               || (checkpoint.engineRevision == BattleEngineProcess.previousChallengeRevision && (checkpoint.initialBuffs ?? []).isEmpty)),
               try ChallengeEncounterCatalog.supportsPolicyRevision(checkpoint.policyRevision,mode:save.mode) else{throw ChallengeFailure.incompatibleVersion}
         stop();frame=nil;error=nil;submitted=false
         replayQueue=replay ? checkpoint.decisions + (checkpoint.pendingDecision.map{[$0]} ?? []):[]
@@ -163,6 +174,8 @@ struct ChallengeEncounterCatalog: Decodable, Sendable {
         let replayJustFinished=replaying;replaying=false
         guard let resources=next.resources else{error="Missing challenge resources.";return}
         do {
+            try recordFriendship(.lineup)
+            if next.ended, next.winner == 1 { try recordFriendship(.defeat) }
             // A crash can leave the final intent saved but not yet acknowledged.
             let acknowledged=replayJustFinished ? save.run?.checkpoint?.pendingDecision:pending
             try save.accept(resources:resources,decision:acknowledged,winner:next.ended ? (next.winner ?? -1):nil)
@@ -197,7 +210,23 @@ struct ChallengeEncounterCatalog: Decodable, Sendable {
         try startEncounter()
     }
     func surrender()throws {
-        try save.forfeit();stop()
+        try save.forfeit()
+        stop()
+        try? synchronizeForfeitFriendship()
+    }
+    private func synchronizeForfeitFriendship() throws {
+        guard save.run?.wasForfeited == true else { return }
+        try recordFriendship(.lineup)
+        try recordFriendship(.defeat)
+    }
+    private func recordFriendship(_ event: FriendshipBattleEvent) throws {
+        guard let run = save.run, run.phase == .battling || run.wasForfeited == true,
+              let checkpoint = run.checkpoint else { return }
+        let lineup = checkpoint.lineup ?? checkpoint.initialTeam.map(\.id)
+        if friendshipStore?.recordFriendshipBattle(event, match: "challenge:\(run.id):\(run.encounterIndex)",
+                                                   lineup: lineup) == false {
+            throw ChallengeFailure.unavailableSave
+        }
     }
     func completePresentation(){presentation.finish()}
     func stop(){engine?.stop();engine=nil;pending=nil;submitted=false;presentation.reset()}

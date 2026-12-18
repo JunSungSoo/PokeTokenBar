@@ -38,6 +38,7 @@ import SwiftUI
     let model:ChallengeUIModel
     let item:ChallengeShopItem
     let onClose:()->Void
+    @State private var searchQuery = ""
     @State private var targetID=""
     @State private var moveIndex:Int?
     private var l:L {model.store.l}
@@ -47,9 +48,17 @@ import SwiftUI
             Text(l.challengeShopDescription(item)).font(.callout).foregroundStyle(.secondary)
             if model.problem{Text(l.challengeProblem).font(.caption).foregroundStyle(.red)}
             Text(item.teamWide ? l.challengeShopName(item):l.challengeShopTarget).font(.headline)
+            let team = model.run?.team ?? []
+            let visibleTeam = item.teamWide ? team : PokemonSelectionSearch.roster(team, query: searchQuery, speciesID: \.speciesID)
+            if !item.teamWide {
+                PokemonSearchField(language: model.store.language, query: $searchQuery)
+                if !team.isEmpty && visibleTeam.isEmpty {
+                    Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
+                }
+            }
             ScrollView {
                 LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:3),spacing:8) {
-                    ForEach(model.run?.team ?? []){pokemon in target(pokemon)}
+                    ForEach(visibleTeam){pokemon in target(pokemon)}
                 }.reservesScrollerLane()
             }
             if item == .ppMoveRecovery,let resource=model.run?.resources.first(where:{$0.id==targetID}) {
@@ -66,7 +75,7 @@ import SwiftUI
                 Spacer()
                 Button(l.challengeShopBuy(model.shopPrice(item))) {
                     if model.purchase(item,targetID:item.teamWide ? "":targetID,moveIndex:moveIndex){onClose()}
-                }.buttonStyle(.borderedProminent).disabled((item == .ppMoveRecovery && moveIndex==nil) || !model.canPurchase(item,targetID:item.teamWide ? "":targetID,moveIndex:moveIndex))
+                }.buttonStyle(.borderedProminent).disabled((item == .ppMoveRecovery && moveIndex==nil) || !model.canPurchase(item,targetID:item.teamWide ? "":targetID,moveIndex:moveIndex) || (!item.teamWide && !visibleTeam.contains { $0.id == targetID }))
                     .accessibilityIdentifier("challenge-shop-buy")
             }
         }.padding(20).frame(width:560,height:item == .ppMoveRecovery ? 580:490)

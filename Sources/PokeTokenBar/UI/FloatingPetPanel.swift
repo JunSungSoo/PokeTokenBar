@@ -649,6 +649,7 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
         p.setFrame(targetFrame(petSize: petSize, showingBubble: showingBubble),
                    display: true)
         p.orderFrontRegardless()
+        companion.setFloatingFriendshipVisibility(p.isVisible, slot: .primary)
         if hoverPanel?.isVisible == true { showHoverCallout() }
     }
 
@@ -656,6 +657,7 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
         hearts.isShowing = Self.heartsShowing(afterStrokeWithAlertActive: store.currentBubbleAlert != nil,
                                              agent: tracker.summary)
         guard hearts.isShowing else { return }
+        companion.petFloatingFriendship(.primary)
         hideHoverCallout()
         sync()
         // One-shot expiry, restarted by every stroke; no standing timer.
@@ -690,6 +692,7 @@ final class FloatingPetController: NSObject, NSWindowDelegate {
     }
 
     private func hide() {
+        companion.setFloatingFriendshipVisibility(false, slot: .primary)
         eventPopExpiry?.cancel()
         eventPopText = nil
         heartExpiry?.cancel()

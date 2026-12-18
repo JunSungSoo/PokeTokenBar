@@ -493,6 +493,7 @@ final class SafariStoreTests: XCTestCase {
         XCTAssertEqual(reopened.state.dex.count,1)
         XCTAssertEqual(reopened.state.dex.first?.id,kept.id)
         XCTAssertEqual(reopened.state.dex.first?.profile?.level,100)
+        XCTAssertEqual(reopened.state.dex.first?.profile?.friendship, 70)
         XCTAssertEqual(reopened.availableTokens,2_000_000_000)
         try reopened.safariExit()
         XCTAssertEqual(reopened.state.dex.count,1)

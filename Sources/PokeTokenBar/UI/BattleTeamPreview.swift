@@ -12,12 +12,22 @@ struct BattleTeamPreview: View {
     let onSelect: (String) -> Void
     var selectionLimit:Int? = nil
     var leadIDs: Set<String>? = nil
+    @State private var searchQuery = ""
     private var l: L { L(language) }
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(l.battleOwnRoster).font(.caption.bold())
+            HStack {
+                Text(l.battleOwnRoster).font(.caption.bold())
+                Spacer()
+                PokemonSearchField(language: language, query: $searchQuery)
+                    .frame(maxWidth: 180)
+            }
+            let visibleOwn = PokemonSelectionSearch.roster(own, query: searchQuery, speciesID: \.speciesID)
+            if !own.isEmpty && visibleOwn.isEmpty {
+                Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
+            }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 4) {
-                ForEach(own) { member in
+                ForEach(visibleOwn) { member in
                     let position = selected.firstIndex(of: member.id)
                     Button { onSelect(member.id) } label: {
                         card(member, position: position)

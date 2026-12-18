@@ -49,6 +49,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return .terminateLater
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        companion?.flushFloatingFriendshipTime()
+    }
+
     // 메뉴바 캐릭터 애니메이션 — 단일 타이머로 프레임 순환.
     // 프레임 = 이미 22px 로 합성된 이미지 + delay. egg/static 은 2프레임 bob, animated 는 GIF 실제 프레임.
     private var menuSpriteKey: String?   // menuSpriteKey(id:shiny:floor:) 결과 — 바뀌면 재로딩
@@ -196,6 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         store = UsageStore()
         companion = CompanionStore()
         battle = BattleCoordinator()
+        battle.friendshipStore = companion
         battleWindow = BattleWindowController(battle: battle, store: companion)
         Task { await companion.preparePokemonProfiles() }
         updater = UpdateChecker(installBlocked: { [weak self] in

@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor struct ChallengeShinyRewardView:View {
     let model:ChallengeUIModel
     let onClose:()->Void
+    @State private var searchQuery = ""
     private var l:L {model.store.l}
     private var applied:Bool {model.run.flatMap{model.store.state.challengeShinyClaims?[$0.id]} != nil}
     var body:some View {
@@ -17,10 +18,15 @@ import SwiftUI
                 Text(l.challengeShinyEmpty).foregroundStyle(.secondary)
                 Spacer()
             } else {
+                PokemonSearchField(language: model.store.language, query: $searchQuery)
+                let visibleTargets = PokemonSelectionSearch.entries(model.store.championShinyTargets, query: searchQuery)
                 HStack(alignment:.top,spacing:16) {
                     ScrollView {
                         LazyVStack(spacing:8) {
-                            ForEach(model.store.championShinyTargets){entry in
+                            if visibleTargets.isEmpty {
+                                Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
+                            }
+                            ForEach(visibleTargets){entry in
                                 Button{model.shinyRewardSelection=entry.id}label:{
                                     HStack(spacing:9) {
                                         Image(systemName:model.shinyRewardSelection==entry.id ? "checkmark.circle.fill":"circle")

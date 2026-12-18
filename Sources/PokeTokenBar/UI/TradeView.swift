@@ -46,6 +46,7 @@ struct TradeView: View {
     private static let discoveryTimeoutNanoseconds: UInt64 = 10_000_000_000
 
     @State private var phase: Phase = .idle
+    @State private var offerQuery = ""
     @State private var multipeerTransport: MultipeerTradeTransport?
     @State private var manualTransport: ManualTradeTransport?
     @State private var session: TradeSession?
@@ -196,12 +197,22 @@ struct TradeView: View {
     private var offerPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(l.tradeSelectOffer).font(.caption).foregroundStyle(.secondary)
+            PokemonSearchField(language: store.language, query: $offerQuery)
+            let active = store.state.active
+            let matcher = CompanionStore.DexSearchMatcher(offerQuery)
+            let visibleActive = active.flatMap { current in
+                matcher?.matchesPokemon(speciesID: current.currentID) == false ? nil : current
+            }
+            let visibleEntries = PokemonSelectionSearch.entries(store.tradeOfferableDexEntries, query: offerQuery)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let active = store.state.active {
-                        offerRow(item: .activeMon(active), badge: l.dexRaising)
+                    if let visibleActive {
+                        offerRow(item: .activeMon(visibleActive), badge: l.dexRaising)
                     }
-                    ForEach(store.tradeOfferableDexEntries) { entry in
+                    if matcher != nil && visibleActive == nil && visibleEntries.isEmpty {
+                        Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
+                    }
+                    ForEach(visibleEntries) { entry in
                         offerRow(item: .dexEntry(entry), badge: nil)
                     }
                 }
@@ -508,6 +519,7 @@ struct TradeView: View {
     }
 
     private func resetToIdle() {
+        offerQuery = ""
         teardownConnection()
         discoveredPeers = []
         connectedPeer = nil
