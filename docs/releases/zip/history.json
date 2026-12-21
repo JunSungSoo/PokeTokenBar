@@ -1360,6 +1360,24 @@
         "개체가 처음으로 호감도 255에 도달하면 이상한 사탕 2개를 받습니다. 은혜갚기와 화풀이의 위력은 해당 개체의 호감도에 따라 달라집니다.",
         "가방의 아이템 사용, 배틀 프리셋과 출전 명단, 교환, 챌린지 등 포켓몬 선택창에서 이름이나 도감 번호로 검색할 수 있습니다."
       ]
+    },
+    {
+      "date": "2026-12-21",
+      "time": "unknown",
+      "archive": "PokeTokenBar-3.3.9.zip",
+      "version": "3.3.9",
+      "evidence": "Release notes for the signed GitHub update v3.3.9. Publication time and asset checksum are provided by GitHub and the signed update manifest.",
+      "releaseURL": "https://github.com/JunSungSoo/PokeTokenBar/releases/tag/v3.3.9",
+      "turn": null,
+      "title": "Astral Ruins and expanded Safari Zone rosters",
+      "commit": null,
+      "artifactAvailable": true,
+      "currentFilename": "PokeTokenBar-3.3.9.zip",
+      "releaseNumber": 1,
+      "changes": [
+        "사파리존에 별무리 유적이 추가되었습니다.",
+        "기존 사파리존 지역의 등장 포켓몬 수가 늘어났습니다."
+      ]
     }
   ],
   "displayOrderWithinDate": "releaseNumberDescending",
