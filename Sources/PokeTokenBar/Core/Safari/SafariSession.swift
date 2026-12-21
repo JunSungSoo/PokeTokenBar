@@ -3,6 +3,7 @@ import Foundation
 enum SafariArea: String, Codable, CaseIterable, Sendable {
     case plains, forest, lake, mountain, desert, volcano, metropolis, dojo, cave
     case fairyCave = "fairy_cave", iceCave = "ice_cave"
+    case astralRuins = "astral_ruins"
 }
 
 struct SafariSpecies: Codable, Sendable, Equatable, Identifiable {
@@ -35,15 +36,28 @@ struct SafariCatalog: Sendable {
             .mountain: ["rock", "dragon", "flying"], .desert: ["ground"], .volcano: ["fire"],
             .metropolis: ["electric", "steel"], .dojo: ["fighting"], .cave: ["ghost", "dark"],
             .fairyCave: ["psychic"], .iceCave: ["ice"]]
-        guard species.count == 228, Set(species.map(\.id)).count == 228,
-              Set(species.filter(\.legendary).map(\.id)) == [144,145,146,245,249,250,251,377,383,486,491,639],
-              SafariArea.allCases.allSatisfy({ area in
-                  let local = species.filter { $0.area == area }
+        let standardSpecies = species.filter { $0.area != .astralRuins }
+        let finalSpecies = species.filter { $0.area == .astralRuins }
+        guard standardSpecies.count == 231, finalSpecies.count == 37,
+              Set(species.map(\.id)).count == species.count,
+              species.allSatisfy({ (1...649).contains($0.id) && $0.bst > 0 }),
+              finalSpecies.allSatisfy({ $0.captureRate == 3 && !$0.types.isEmpty }),
+              finalSpecies.filter({ !$0.legendary }).map(\.id) == [635],
+              Set(standardSpecies.filter(\.legendary).map(\.id)) == [144,145,146,245,249,250,251,377,383,486,491,639],
+              allowed.keys.allSatisfy({ area in
+                  let local = standardSpecies.filter { $0.area == area }
                   return local.count >= 15 && local.contains(where: \.legendary)
               }),
-              species.allSatisfy({ (1...649).contains($0.id) && $0.bst > 0 &&
+              standardSpecies.allSatisfy({
                   !Set($0.types).isDisjoint(with: allowed[$0.area] ?? []) && ($0.area != .forest || $0.bst >= 400) })
         else { throw SafariError.catalog }
+    }
+    func featuredSpecies(in area: SafariArea) -> [SafariSpecies] {
+        species.filter { $0.area == area && ($0.legendary || $0.bst >= 515) }.sorted { first, second in
+            if first.legendary != second.legendary { return first.legendary }
+            if first.bst != second.bst { return first.bst > second.bst }
+            return first.id < second.id
+        }
     }
     /// Stable area mascot: legendary first, then BST, catch rarity and Pokédex number.
     func representative(in area: SafariArea) -> SafariSpecies? {
@@ -58,6 +72,10 @@ struct SafariCatalog: Sendable {
     /// Exclude the previous species before computing the remaining pool's probability.
     func choose(in area: SafariArea, roll: Double, index: UInt64, excludingSpeciesID: Int? = nil) throws -> SafariSpecies {
         let entries = species.filter { $0.area == area && $0.id != excludingSpeciesID }
+        if area == .astralRuins {
+            guard !entries.isEmpty else { throw SafariError.catalog }
+            return entries[Int(index % UInt64(entries.count))]
+        }
         let legends = entries.filter(\.legendary)
         let pool = !legends.isEmpty && roll < Double(legends.count)*Self.legendaryChancePerSpecies ? legends : entries.filter { !$0.legendary }
         guard !pool.isEmpty else { throw SafariError.catalog }
@@ -115,7 +133,10 @@ struct SafariSession: Codable, Sendable, Equatable, Identifiable {
     var needsAreaChoice: Bool {
         phase == .between && ballsRemaining > 0 && encounters >= Self.encountersPerArea && visited.count < Self.maxAreas
     }
-    var nextAreaOptions: [SafariArea] { SafariArea.allCases.filter { !visited.contains($0) } }
+    var unvisitedAreas: [SafariArea] { SafariArea.allCases.filter { !visited.contains($0) } }
+    var nextAreaOptions: [SafariArea] {
+        unvisitedAreas.filter { $0 != .astralRuins || visited.count == Self.maxAreas - 1 }
+    }
     /// The next ordinary response is forced to flee on turn five; capture still wins first.
     var displayedFleeChance: Double { turn >= 4 ? 100:fleeChance }
     var captureOdds: SafariCaptureOdds {
@@ -142,7 +163,9 @@ struct SafariSession: Codable, Sendable, Equatable, Identifiable {
     private mutating func roll() -> Double { Double(next() >> 11) / 9_007_199_254_740_992 }
 
     mutating func continueJourney(catalog: SafariCatalog) throws {
-        guard phase == .between, !needsAreaChoice else { throw SafariError.invalidAction }
+        guard phase == .between, !needsAreaChoice, area != .astralRuins || isInFinalArea else {
+            throw SafariError.invalidAction
+        }
         if ballsRemaining == 0 || encounters >= Self.encountersPerArea { finish(); return }
         let gate = roll(), index = next()
         // wild retains the last encounter across Run/catch, area confirmation and
@@ -217,12 +240,17 @@ struct SafariSession: Codable, Sendable, Equatable, Identifiable {
         areaRulesVersion = Self.currentAreaRulesVersion
     }
 
+    private var isInFinalArea: Bool {
+        area == .astralRuins && visited.count == Self.maxAreas && visited.last == .astralRuins
+    }
+
     /// External saves may not bypass limits or inject a species outside the fixed catalog.
     func validate(catalog: SafariCatalog) throws {
         guard !id.isEmpty,
               (1...Self.maxAreas).contains(visited.count), visited.contains(area),
               areaRulesVersion == nil || areaRulesVersion == Self.currentAreaRulesVersion,
               Set(visited).count == visited.count,
+              !visited.contains(.astralRuins) || isInFinalArea,
               (0...20).contains(ballsRemaining),
               (0...Self.legacyAreaBalls).contains(areaBalls), (0...Self.encountersPerArea).contains(encounters), (0...5).contains(turn),
               catchModifier.isFinite, fleeModifier.isFinite,
@@ -233,6 +261,7 @@ struct SafariSession: Codable, Sendable, Equatable, Identifiable {
               phase != .encounter || (wild != nil && turn < 5 && ballsRemaining > 0 && encounters >= 1),
               [wild, carried, pendingCatch].compactMap({ $0 }).allSatisfy({ pokemon in
                   catalog.species.contains(pokemon.species) && pokemon.profile.level == 100
+                      && (pokemon.species.area != .astralRuins || isInFinalArea)
               }) else { throw SafariError.invalidSave }
     }
 }

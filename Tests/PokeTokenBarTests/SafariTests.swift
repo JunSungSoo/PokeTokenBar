@@ -19,8 +19,8 @@ final class SafariEngineTests: XCTestCase {
     }
     func testFixedCatalogAndAllDualTypes() throws {
         let catalog = try catalog(); try catalog.validate()
-        XCTAssertEqual(catalog.species.count, 228)
-        XCTAssertEqual(Set(catalog.species.map(\.id)).count, 228)
+        XCTAssertEqual(catalog.species.count, 268)
+        XCTAssertEqual(Set(catalog.species.map(\.id)).count, 268)
         XCTAssertEqual(catalog.species.filter { $0.area == .forest }.count, 46)
         XCTAssertTrue(catalog.species.filter { $0.area == .forest }.allSatisfy { $0.bst >= 400 })
         XCTAssertEqual(catalog.species.first { $0.id == 131 }?.area, .iceCave)
@@ -32,12 +32,37 @@ final class SafariEngineTests: XCTestCase {
     func testAreaRepresentativesAreStableRareOrHighStatLocalSpecies() throws {
         let catalog = try catalog()
         let expected: [SafariArea:Int] = [.plains:486,.forest:251,.lake:245,.mountain:377,.desert:383,
-            .volcano:250,.metropolis:145,.dojo:639,.cave:491,.fairyCave:249,.iceCave:144]
+            .volcano:250,.metropolis:145,.dojo:639,.cave:491,.fairyCave:249,.iceCave:144,.astralRuins:493]
         for area in SafariArea.allCases {
             let representative = try XCTUnwrap(catalog.representative(in:area))
             XCTAssertEqual(representative.id,expected[area])
             XCTAssertEqual(representative.area,area)
             XCTAssertEqual(SafariCatalog(species:catalog.species.reversed()).representative(in:area),representative)
+        }
+    }
+    func testFeaturedSpeciesIncludesLegendsAndThe515BoundaryInTheSelectedArea() throws {
+        let catalog = try catalog()
+        XCTAssertEqual(catalog.featuredSpecies(in: .plains).map(\.id), [486, 289, 242, 463])
+        XCTAssertEqual(catalog.featuredSpecies(in: .lake).map(\.id), [245, 130, 230, 350])
+        XCTAssertEqual(catalog.featuredSpecies(in: .fairyCave).map(\.id), [249, 196, 121, 282])
+        let pseudoLegendaryIDs: Set<Int> = [149, 248, 373, 376, 445, 635]
+        for area in SafariArea.allCases where area != .astralRuins {
+            let ordinaryFeatured = catalog.featuredSpecies(in: area).filter {
+                !$0.legendary && !pseudoLegendaryIDs.contains($0.id)
+            }
+            XCTAssertGreaterThanOrEqual(ordinaryFeatured.count, 3, area.rawValue)
+        }
+    }
+
+    func testNewSpeciesAppearInTheOrdinaryEncounterPools() throws {
+        let catalog = try catalog()
+        let expected: [SafariArea: Set<Int>] = [.lake: [230, 350], .fairyCave: [121]]
+        for (area, speciesIDs) in expected {
+            let ordinaryCount = catalog.species.filter { $0.area == area && !$0.legendary }.count
+            let encounters = try (0..<ordinaryCount).map { index in
+                try catalog.choose(in: area, roll: 0.5, index: UInt64(index)).id
+            }
+            XCTAssertTrue(speciesIDs.isSubset(of: Set(encounters)), area.rawValue)
         }
     }
     func testPlayerEscapeWaitsForContinueWithinTheAreaLimit() throws {
@@ -68,7 +93,7 @@ final class SafariEngineTests: XCTestCase {
         let catalog = try catalog()
         let expected:[SafariArea:Set<Int>] = [.plains:[486],.forest:[251],.lake:[245],.mountain:[377],.desert:[383],
             .volcano:[146,250],.metropolis:[145],.dojo:[639],.cave:[491],.fairyCave:[249],.iceCave:[144]]
-        for area in SafariArea.allCases {
+        for area in SafariArea.allCases where area != .astralRuins {
             let legends = catalog.species.filter { $0.area == area && $0.legendary }
             XCTAssertEqual(Set(legends.map(\.id)),expected[area])
             XCTAssertTrue(legends.allSatisfy { $0.rarity == .legendary })
@@ -78,6 +103,21 @@ final class SafariEngineTests: XCTestCase {
                 if chosen.legendary { legendCount += 1; XCTAssertTrue(expected[area]!.contains(chosen.id)) }
             }
             XCTAssertEqual(legendCount,300*legends.count,"Each eligible species contributes its own 3%")
+        }
+    }
+    func testFinalAreaContainsOnlyItsOwnRareSpeciesAndAllowsTheEntirePool() throws {
+        let catalog = try catalog()
+        let entries = catalog.species.filter { $0.area == .astralRuins }
+        let expected = Set([150,151,243,244,378,379,380,381,382,384,385,386,480,481,482,483,484,485,
+                            487,488,489,490,492,493,494,635,638,640,641,642,643,644,645,646,647,648,649])
+        XCTAssertEqual(Set(entries.map(\.id)), expected)
+        XCTAssertTrue(entries.allSatisfy { $0.captureRate == 3 })
+        XCTAssertEqual(entries.filter { !$0.legendary }.map(\.id), [635])
+        for roll in [0.0, 0.5, 0.9999] {
+            let picks = try entries.indices.map { index in
+                try catalog.choose(in: .astralRuins, roll: roll, index: UInt64(index)).id
+            }
+            XCTAssertEqual(Set(picks), expected)
         }
     }
     func testCatalogRejectsARegionLeftWithoutALegendEvenWhenTypesAndCountsRemainValid() throws {
@@ -723,6 +763,7 @@ final class SafariStoreTests: XCTestCase {
     }
     func testTenthEncounterOpensAreaChoiceWithoutCancelAndMovesOnConfirm() async throws {
         let store = store(), catalog = try SafariCatalog.load()
+        store.setLanguage(.en)
         try store.startSafari(area:.forest,catalog:catalog)
         // Nine Pokémon met and run from; the tenth is the one on screen when the view opens.
         var state = store.state
@@ -750,6 +791,7 @@ final class SafariStoreTests: XCTestCase {
         XCTAssertNil(button("safari-travel-cancel"),"the choice cannot be dismissed")
         let options = buttons(host).compactMap { $0.accessibilityIdentifier() }.filter { $0.hasPrefix("safari-travel-option-") }
         XCTAssertEqual(Set(options),Set(SafariArea.allCases.filter { $0 != .forest }.map { "safari-travel-option-" + $0.rawValue }))
+        XCTAssertFalse(try XCTUnwrap(button("safari-travel-option-astral_ruins")).isEnabled)
         XCTAssertFalse(try XCTUnwrap(button("safari-travel-confirm")).isEnabled,"nothing is chosen yet")
         XCTAssertTrue(try XCTUnwrap(button("safari-picker-finish")).isEnabled,"Finish stays available while the choice is pending")
 
@@ -760,6 +802,18 @@ final class SafariStoreTests: XCTestCase {
         try await Task.sleep(for:.milliseconds(100)); other.layoutSubtreeIfNeeded()
         XCTAssertNotNil(buttons(other).first { $0.accessibilityIdentifier() == "safari-travel-confirm" })
         window.contentView = host; host.layoutSubtreeIfNeeded()
+
+        try XCTUnwrap(button("safari-travel-option-mountain")).performClick(nil); try await settle()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["en-US"]
+        request.regionOfInterest = CGRect(x: 0.59, y: 0.1, width: 0.4, height: 0.8)
+        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
+        let previewText = request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ") ?? ""
+        XCTAssertTrue(previewText.contains("Notable Pokémon"), previewText)
+        XCTAssertTrue(previewText.contains("Dragonite"), previewText)
+        XCTAssertEqual(loaded.safariSession?.area, .forest, "Previewing a region does not move the session")
 
         try XCTUnwrap(button("safari-travel-option-lake")).performClick(nil); try await settle()
         try XCTUnwrap(button("safari-travel-confirm")).performClick(nil); try await settle()
@@ -779,6 +833,47 @@ final class SafariStoreTests: XCTestCase {
         try await Task.sleep(for:.milliseconds(100)); choosing.layoutSubtreeIfNeeded()
         XCTAssertFalse(try XCTUnwrap(buttons(choosing).first { $0.accessibilityIdentifier() == "safari-finish" }).isEnabled,
                        "Finish is unavailable until the catch is chosen")
+    }
+
+    func testFinalAreaCannotConsumeAnEntryTicketAndUnlocksInTheLastPicker() async throws {
+        let store = store(), catalog = try SafariCatalog.load()
+        let tickets = store.itemCount(.safariTicket)
+        XCTAssertThrowsError(try store.startSafari(area: .astralRuins, catalog: catalog))
+        XCTAssertEqual(store.itemCount(.safariTicket), tickets)
+        XCTAssertNil(store.safariSession)
+        try store.startSafari(area: .plains, catalog: catalog)
+        for area in [SafariArea.plains, .lake] {
+            XCTAssertEqual(store.safariSession?.area, area)
+            for encounter in 1...SafariSession.encountersPerArea {
+                try store.safariAct(.run)
+                if encounter < SafariSession.encountersPerArea { try store.safariContinue(catalog: catalog) }
+            }
+            if area == .plains { try store.safariChooseArea(.lake, catalog: catalog) }
+        }
+
+        let host = NSHostingView(rootView: SafariView(store: store, playsMusic: false))
+        host.frame = NSRect(x: 0, y: 0, width: 660, height: 620)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        func buttons(_ view: NSView) -> [NSButton] {
+            (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons)
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        host.layoutSubtreeIfNeeded()
+        let finalCard = try XCTUnwrap(buttons(host).first { $0.accessibilityIdentifier() == "safari-travel-option-astral_ruins" })
+        XCTAssertTrue(finalCard.isEnabled)
+        finalCard.performClick(nil)
+        try await Task.sleep(for: .milliseconds(100))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(store.safariSession?.area, .lake)
+        let confirm = try XCTUnwrap(buttons(host).first { $0.accessibilityIdentifier() == "safari-travel-confirm" })
+        XCTAssertTrue(confirm.isEnabled)
+        confirm.performClick(nil)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(store.safariSession?.area, .astralRuins)
+        XCTAssertEqual(self.store().safariSession?.area, .astralRuins)
     }
 
     func testFinishInsideThePendingAreaChoiceEndsTheTrip() async throws {
@@ -976,7 +1071,7 @@ final class SafariAreaLimitTests: XCTestCase {
         XCTAssertTrue(value.needsAreaChoice)
         value.notices = [.caught]
         XCTAssertFalse(value.shouldAdvanceAutomatically, "the automatic advance waits for the area choice")
-        XCTAssertEqual(value.nextAreaOptions, SafariArea.allCases.filter { $0 != .plains })
+        XCTAssertEqual(value.nextAreaOptions, SafariArea.allCases.filter { $0 != .plains && $0 != .astralRuins })
         XCTAssertThrowsError(try value.continueJourney(catalog: catalog), "an eleventh encounter needs a new area")
         XCTAssertEqual(value.encounters, 10)
         try value.validate(catalog: catalog)
@@ -997,6 +1092,37 @@ final class SafariAreaLimitTests: XCTestCase {
         XCTAssertFalse(value.nextAreaOptions.contains(.lake))
         XCTAssertFalse(value.nextAreaOptions.contains(.plains))
         try value.validate(catalog: catalog)
+    }
+
+    func testFinalAreaUnlocksOnlyForTheLastMove() throws {
+        let catalog = try catalog()
+        var value = try session()
+        for area in [SafariArea.lake, .cave].prefix(SafariSession.maxAreas - 2) {
+            try meet(10, in: &value, catalog: catalog)
+            XCTAssertFalse(value.nextAreaOptions.contains(.astralRuins))
+            XCTAssertThrowsError(try value.chooseNextArea(.astralRuins, catalog: catalog))
+            try value.chooseNextArea(area, catalog: catalog)
+        }
+        try meet(10, in: &value, catalog: catalog)
+        XCTAssertTrue(value.nextAreaOptions.contains(.astralRuins))
+        try value.chooseNextArea(.astralRuins, catalog: catalog)
+        XCTAssertEqual(value.area, .astralRuins)
+        XCTAssertEqual(value.visited.count, SafariSession.maxAreas)
+        XCTAssertEqual(value.wild?.species.captureRate, 3)
+        try value.validate(catalog: catalog)
+        var regularArea = try session()
+        let rarePokemon = try XCTUnwrap(value.wild)
+        var forgedWild = regularArea
+        forgedWild.wild = rarePokemon
+        XCTAssertThrowsError(try forgedWild.validate(catalog: catalog))
+        var forgedReplacement = regularArea
+        forgedReplacement.phase = .replacement
+        forgedReplacement.pendingCatch = rarePokemon
+        XCTAssertThrowsError(try forgedReplacement.validate(catalog: catalog))
+        regularArea.carried = rarePokemon
+        XCTAssertThrowsError(try regularArea.validate(catalog: catalog))
+        value.visited = [.astralRuins]
+        XCTAssertThrowsError(try value.validate(catalog: catalog))
     }
 
     func testThirdAreaFinishesAfterItsTenthEncounter() throws {

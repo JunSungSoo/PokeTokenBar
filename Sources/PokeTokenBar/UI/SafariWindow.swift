@@ -90,7 +90,10 @@ final class SafariWindowController: NSObject, NSWindowDelegate {
     private static var arenas: [SafariArea:NSImage] = [:]
     static func arena(_ area: SafariArea) -> NSImage? {
         if let image = arenas[area] { return image }
-        let image = NSImage(contentsOf: PokeRogueOriginalCatalog.directory.appendingPathComponent("images/arenas/\(area.rawValue)_bg.png"))
+        let source = area == .astralRuins
+            ? resource("safari-astral-ruins", extension: "png")
+            : PokeRogueOriginalCatalog.directory.appendingPathComponent("images/arenas/\(area.rawValue)_bg.png")
+        let image = source.flatMap(NSImage.init(contentsOf:))
         arenas[area] = image
         return image
     }
@@ -126,7 +129,8 @@ struct SafariView: View {
         .disabled(awaitingAreaChoice)
         .overlay {
             if awaitingAreaChoice, let session = store.safariSession {
-                SafariAreaTransferModal(options: session.nextAreaOptions, catalog: catalog, language: store.language,
+                SafariAreaTransferModal(options: session.unvisitedAreas, selectableAreas: session.nextAreaOptions,
+                                        catalog: catalog, language: store.language,
                                         confirm: { destination in
                                             guard let catalog else { return }
                                             perform { try store.safariChooseArea(destination, catalog: catalog) }
@@ -152,15 +156,19 @@ struct SafariView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(l.safariChooseArea).font(.headline)
             Text(l.safariTicketDescription).font(.caption).foregroundStyle(.secondary)
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    ForEach(SafariArea.allCases, id: \.self) { area in
-                        Button { selected = area } label: {
-                            SafariAreaCard(area: area, representative: catalog?.representative(in: area),
-                                           selected: selected == area, language: store.language)
-                        }.buttonStyle(.plain).accessibilityIdentifier("safari-area-" + area.rawValue)
-                    }
-                }.reservesScrollerLane()
+            HStack(alignment: .top, spacing: 12) {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                        ForEach(SafariArea.allCases, id: \.self) { area in
+                            Button { selected = area } label: {
+                                SafariAreaCard(area: area, representative: catalog?.representative(in: area),
+                                               selected: selected == area, language: store.language)
+                            }.buttonStyle(.plain).accessibilityIdentifier("safari-area-" + area.rawValue)
+                                .safariAreaLock(area == .astralRuins, message: l.safariFinalAreaOnly)
+                        }
+                    }.reservesScrollerLane()
+                }
+                SafariFeaturedPokemonPanel(area: selected, catalog: catalog, language: store.language)
             }
             Button(l.safariEnter) {
                 guard let catalog else { return }
@@ -331,6 +339,7 @@ struct SafariAreaCard: View {
                 Text(BattleTextCatalog.shared.speciesName(representative.id, language: language))
                     .font(.caption.weight(.semibold))
                 Text(l.safariRepresentative).font(.caption2).foregroundStyle(.secondary)
+                    .lineLimit(2).minimumScaleFactor(0.75)
             }
         }
         .padding(8).frame(maxWidth: .infinity, minHeight: 136)

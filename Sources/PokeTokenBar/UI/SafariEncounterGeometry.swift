@@ -22,7 +22,14 @@ struct SafariEncounterGround: View {
     var body: some View {
         // Zero-size anchor at the feet; the wild Pokémon stands on the area's enemy platform.
         Color.clear.frame(width:0,height:0).overlay(alignment:.bottom) {
-            if let platform = BattleArena(rawValue:area.rawValue).flatMap(BattleArenaPlatform.load) {
+            if area == .astralRuins {
+                Ellipse()
+                    .fill(Color(red: 0.19, green: 0.22, blue: 0.31))
+                    .overlay { Ellipse().strokeBorder(Color(red: 0.55, green: 0.50, blue: 0.37), lineWidth: 2) }
+                    .frame(width: 142, height: 26)
+                    .offset(y: 8)
+                    .shadow(radius: 5, y: 2)
+            } else if let platform = BattleArena(rawValue:area.rawValue).flatMap(BattleArenaPlatform.load) {
                 BattleArenaPlatformSurface(platform:platform).fixedSize()
             }
         }.offset(y:BattleSpriteGeometry.footInset)

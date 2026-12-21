@@ -4,8 +4,10 @@ Buy a Safari Zone ticket in the Shop, then use it from the Bag. A ticket costs 2
 The ticket is consumed when a starting area is chosen. An active trip can be resumed
 from the Bag even when no tickets remain.
 
-Choose a starting area from eleven text cards with a representative Pokémon. The
-fixed roster contains 228 Gen I–V species, using final evolutions plus Pikachu.
+Choose a starting area from eleven regions with a representative Pokémon. The
+fixed roster contains 231 Gen I–V species in regular regions and 37 in Astral Ruins.
+Select an area to preview its legendary and mythical Pokémon and any other species
+with a base stat total of 515 or higher.
 Explore with 20 Safari Balls; using all of them finishes the trip. Each area allows ten
 encounters (every wild Pokémon that appears counts, whether it is caught, flees or you
 run). After an area's tenth encounter ends, a picker of every unvisited area opens by
@@ -18,7 +20,12 @@ first, and the keep/replace choice is made before the picker opens. The window s
 keep their balls, catches and phase.
 The same species cannot appear in consecutive encounters, including after a restart.
 
-Every area has a type-matched legendary or mythical encounter. Each eligible legendary/mythical
+Astral Ruins can be selected on the second move, as the third and final area of the trip.
+It has an original observatory backdrop. Its encounter pool consists of the remaining Gen I–V
+legendary, mythical and pseudo-legendary Pokémon. Each eligible species is equally likely and
+uses the standard legendary capture rate of 3 before capture modifiers.
+
+Every regular area has a type-matched legendary or mythical encounter. Each eligible legendary/mythical
 species has a 3% encounter chance. Volcano's Moltres and Ho-Oh each have 3%, for a
 combined 6%; areas with one legend have a combined 3%. The immediately preceding
 species is excluded first, so it contributes no probability on the next encounter;
@@ -58,7 +65,7 @@ Native window close asks for confirmation before finishing a running trip.
 
 ![Safari Zone production UI rendered locally with sample data in Korean](../../assets/battle/safari-zone.png)
 
-![Three persisted random area choices, rendered from the production UI with sample data](../../assets/battle/safari-area-options.png)
+![First move with Astral Ruins locked, rendered from the production UI with sample data](../../assets/battle/safari-area-picker-locked.png)
 
 This is a new screen; no previous Safari screen existed in a released build.
 See `Sources/PokeTokenBar/Resources/BattleText/safari-assets-notice.txt` and the

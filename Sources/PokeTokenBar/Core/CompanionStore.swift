@@ -2805,6 +2805,7 @@ final class CompanionStore {
 
     func startSafari(area: SafariArea, catalog: SafariCatalog) throws {
         if state.safariSession != nil { return }
+        guard area != .astralRuins else { throw SafariError.invalidAction }
         guard itemCount(.safariTicket) > 0 else { throw SafariError.noTicket }
         try catalog.validate()
         var session = SafariSession(area: area, seed: rng.next(), shinyDenominator: shinyDenominator, now: clock())

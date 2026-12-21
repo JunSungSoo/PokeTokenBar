@@ -18,6 +18,7 @@ extension L {
         return t("지역 \(area)/\(areas) · 조우 \(encounter)/\(encounters)", "Area \(area)/\(areas) · Encounter \(encounter)/\(encounters)", "エリア \(area)/\(areas)・遭遇 \(encounter)/\(encounters)", "Zona \(area)/\(areas) · Encuentro \(encounter)/\(encounters)", "Zone \(area)/\(areas) · Rencontre \(encounter)/\(encounters)", "Área \(area)/\(areas) · Encontro \(encounter)/\(encounters)", "Gebiet \(area)/\(areas) · Begegnung \(encounter)/\(encounters)", "Зона \(area)/\(areas) · Встреча \(encounter)/\(encounters)")
     }
     var safariTravelSelect: String { t("선택", "Select", "選択", "Elegir", "Choisir", "Escolher", "Wählen", "Выбрать") }
+    var safariFinalAreaOnly: String { t("마지막 지역으로만 선택 할 수 있습니다.", "Available only as the final area.", "最後のエリアとしてのみ選べます。", "Solo disponible como última zona.", "Disponible uniquement en dernière zone.", "Disponível apenas como última área.", "Nur als letztes Gebiet verfügbar.", "Доступно только как последняя зона.") }
     func safariTravelMessage(_ area: SafariArea) -> String {
         let name = safariArea(area)
         return t("다음 지역은 \(name) 입니다.", "The next area is \(name).", "次のエリアは\(name)です。", "La siguiente zona es \(name).", "La prochaine zone est \(name).", "A próxima área é \(name).", "Das nächste Gebiet ist \(name).", "Следующая зона: \(name).")
@@ -27,6 +28,8 @@ extension L {
     var safariThrowingBall: String { t("사파리볼을 던졌다!", "Threw a Safari Ball!", "サファリボールを投げた！", "¡Lanzaste una Safari Ball!", "Une Safari Ball a été lancée !", "Lançou uma Safari Ball!", "Ein Safariball wurde geworfen!", "Брошен Сафари-бол!") }
 
     var safariRepresentative: String { t("대표 출현 포켓몬", "Featured Pokémon", "代表ポケモン", "Pokémon destacado", "Pokémon vedette", "Pokémon em destaque", "Gebiets-Pokémon", "Покемон зоны") }
+    var safariFeaturedPokemon: String { t("주요 몬스터", "Notable Pokémon", "注目のポケモン", "Pokémon destacados", "Pokémon remarquables", "Pokémon em destaque", "Besondere Pokémon", "Особые покемоны") }
+    var safariBaseStatTotal: String { t("종족값 합계", "Base stat total", "種族値合計", "Total de estadísticas base", "Total des stats de base", "Total de atributos base", "Basiswertsumme", "Сумма базовых характеристик") }
 
     var safariTitle: String { t("사파리존", "Safari Zone", "サファリゾーン", "Zona Safari", "Parc Safari", "Zona Safari", "Safari-Zone", "Зона Сафари") }
     var safariTicketLabel: String { t("입장권", "Ticket", "入場券", "Entrada", "Ticket", "Ingresso", "Eintrittskarte", "Билет") }
@@ -61,6 +64,7 @@ extension L {
         case .cave: return t("어두운 동굴", "Dark cave", "暗い洞窟", "Cueva oscura", "Grotte sombre", "Caverna escura", "Dunkle Höhle", "Тёмная пещера")
         case .fairyCave: return t("신비한 동굴", "Mystic cave", "神秘の洞窟", "Cueva mística", "Grotte mystique", "Caverna mística", "Mystische Höhle", "Таинственная пещера")
         case .iceCave: return t("얼음 동굴", "Ice cave", "氷の洞窟", "Cueva helada", "Grotte de glace", "Caverna de gelo", "Eishöhle", "Ледяная пещера")
+        case .astralRuins: return t("별무리 유적", "Astral Ruins", "星群の遺跡", "Ruinas astrales", "Ruines astrales", "Ruínas astrais", "Sternruinen", "Звёздные руины")
         }
     }
     func safariNotice(_ notice: SafariNotice) -> String {
