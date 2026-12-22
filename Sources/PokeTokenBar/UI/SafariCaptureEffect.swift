@@ -6,6 +6,7 @@ import SwiftUI
 struct SafariBattlefield: View {
     let session: SafariSession
     let language: AppLanguage
+    var hasGraduatedWildSpecies = false
     var captureFrame: SafariCaptureSequence.Frame?
     var projectile: SafariAction?
     var projectileProgress = 0.0
@@ -30,9 +31,20 @@ struct SafariBattlefield: View {
                     SafariEncounterSprite(wild:wild,captureFrame:captureFrame,spriteStore:spriteStore)
                         .position(x:width*0.75,y:SafariEncounterGeometry.groundY-SafariEncounterGeometry.slotHeight/2)
                         .opacity(pokemonOpacity)
+                    if hasGraduatedWildSpecies, pokemonOpacity > 0, let ball = SafariRogueAssets.balls["pb"] {
+                        let sprite = SafariEncounterGeometry(speciesID: wild.species.id, form: wild.form).spriteSize
+                        Image(ball, scale: 1, label: Text(l.safariPreviouslyGraduated))
+                            .resizable().interpolation(.none).scaledToFit()
+                            .frame(width: 18, height: 18)
+                            .padding(3)
+                            .background(.black.opacity(0.55), in: Circle())
+                            .opacity(pokemonOpacity)
+                            .position(x: width * 0.75 - min(sprite.width, SafariEncounterGeometry.slotWidth) / 2 - 16,
+                                      y: SafariEncounterGeometry.groundY - min(sprite.height, SafariEncounterGeometry.slotHeight) / 2)
+                    }
                     VStack(alignment:.leading,spacing:4) {
                         Text(BattleTextCatalog.shared.speciesName(wild.species.id,language:language) + (wild.shiny ? " ✨" : "")).font(.headline)
-                        Text(wild.species.types.map { BattleTextCatalog.shared.typeName($0,language:language) }.joined(separator:" / "))
+                        Text(wild.types.map { BattleTextCatalog.shared.typeName($0,language:language) }.joined(separator:" / "))
                         Text("\(l.safariTurns): \(session.turn)/5")
                         Text("\(l.safariCatchRate): \(String(format:"%.1f",session.catchChance))%")
                         Text("\(l.safariFleeRate): \(Int(session.displayedFleeChance))%")

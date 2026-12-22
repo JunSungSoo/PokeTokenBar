@@ -94,6 +94,12 @@ struct SafariPokemon: Codable, Sendable, Equatable, Identifiable {
     var profile: PokemonProfile
     let nature: PokemonNature
     let shiny: Bool
+    var form: PokemonForm? = nil
+
+    var types: [String] {
+        if species.id == 493, let form { return [form.rawValue] }
+        return species.types
+    }
 }
 
 /// Pure value state. The store commits a complete next value before publishing any result.
@@ -177,7 +183,12 @@ struct SafariSession: Codable, Sendable, Equatable, Identifiable {
         profile.advanceGrowth(to: PokemonBalance.graduationTotal(species.rarity), rarity: species.rarity)
         let nature = PokemonNature.allCases[Int(next() % UInt64(PokemonNature.allCases.count))]
         let shiny = next() % shinyDenominator == 0
-        wild = SafariPokemon(species: species, profile: profile, nature: nature, shiny: shiny)
+        var form: PokemonForm?
+        if species.id == 493 {
+            let forms = PokemonForm.forms(speciesID: species.id)
+            form = forms[Int(next() % UInt64(forms.count))]
+        }
+        wild = SafariPokemon(species: species, profile: profile, nature: nature, shiny: shiny, form: form)
         turn = 0; catchModifier = 0; fleeModifier = 0; lastCapture = nil; encounters += 1
         notices = [.appeared]; phase = .encounter
     }
@@ -262,6 +273,9 @@ struct SafariSession: Codable, Sendable, Equatable, Identifiable {
               [wild, carried, pendingCatch].compactMap({ $0 }).allSatisfy({ pokemon in
                   catalog.species.contains(pokemon.species) && pokemon.profile.level == 100
                       && (pokemon.species.area != .astralRuins || isInFinalArea)
+                      && (pokemon.form.map { form in
+                          pokemon.species.id == 493 && PokemonForm.forms(speciesID: pokemon.species.id).contains(form)
+                      } ?? true)
               }) else { throw SafariError.invalidSave }
     }
 }

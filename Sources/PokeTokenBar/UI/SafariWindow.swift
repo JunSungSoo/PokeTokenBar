@@ -217,7 +217,7 @@ struct SafariView: View {
             }
             HStack {
                 if let kept = session.carried {
-                    SpriteView(speciesID: kept.species.id, size: 38, animated: true, shiny: kept.shiny)
+                    SpriteView(speciesID: kept.species.id, size: 38, animated: true, shiny: kept.shiny, form: kept.form)
                     Text(l.safariCarried + ": " + name(kept)).font(.caption)
                 } else { Text(l.safariCarried + ": " + l.safariNone).font(.caption) }
                 Spacer()
@@ -245,8 +245,10 @@ struct SafariView: View {
         }
     }
     private func battlefield(_ session: SafariSession) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: capture == nil && projectile == nil)) { context in
+        let hasGraduatedWildSpecies = session.wild.map { store.hasGraduatedSpecies($0.species.id) } ?? false
+        return TimelineView(.animation(minimumInterval: 1.0 / 60, paused: capture == nil && projectile == nil)) { context in
             SafariBattlefield(session: session, language: store.language,
+                hasGraduatedWildSpecies: hasGraduatedWildSpecies,
                 captureFrame: capture.map { $0.sequence.frame(at: context.date.timeIntervalSince($0.startedAt)) },
                 projectile: projectile, projectileProgress: projectileStartedAt.map { context.date.timeIntervalSince($0)/SafariThrowPath.itemDuration } ?? 0)
         }
@@ -292,7 +294,11 @@ struct SafariView: View {
         !busy && playbackSession == nil && store.safariSession?.needsAreaChoice == true
     }
     private func name(_ pokemon: SafariPokemon) -> String {
-        BattleTextCatalog.shared.speciesName(pokemon.species.id, language: store.language) + (pokemon.shiny ? " ✨" : "")
+        let speciesID = pokemon.species.id
+        let speciesName = BattleTextCatalog.shared.speciesName(speciesID, language: store.language)
+        let label = pokemon.form.flatMap { PokemonForm.label(speciesID: speciesID, form: $0, language: store.language) }
+        let displayName = PokemonForm.displayName(speciesName, speciesID: speciesID, form: pokemon.form, label: label)
+        return displayName + (pokemon.shiny ? " ✨" : "")
     }
     private func perform(_ action: () throws -> Void) {
         do { try action(); error = nil } catch { self.error = l.userFacingError(error) }

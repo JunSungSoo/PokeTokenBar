@@ -19,11 +19,14 @@ first, and the keep/replace choice is made before the picker opens. The window s
 (area rules version 4 or older) restart the three-area count from their current area and
 keep their balls, catches and phase.
 The same species cannot appear in consecutive encounters, including after a restart.
+A Poké Ball appears next to a wild Pokémon if its species has a graduation record.
 
 Astral Ruins can be selected on the second move, as the third and final area of the trip.
 It has an original observatory backdrop. Its encounter pool consists of the remaining Gen I–V
 legendary, mythical and pseudo-legendary Pokémon. Each eligible species is equally likely and
 uses the standard legendary capture rate of 3 before capture modifiers.
+Arceus can appear in any of its 18 supported forms.
+Its encounter type and form carry over when it is brought home.
 
 Every regular area has a type-matched legendary or mythical encounter. Each eligible legendary/mythical
 species has a 3% encounter chance. Volcano's Moltres and Ho-Oh each have 3%, for a
@@ -66,6 +69,8 @@ Native window close asks for confirmation before finishing a running trip.
 ![Safari Zone production UI rendered locally with sample data in Korean](../../assets/battle/safari-zone.png)
 
 ![First move with Astral Ruins locked, rendered from the production UI with sample data](../../assets/battle/safari-area-picker-locked.png)
+
+![An Arceus encounter with a graduation marker, rendered from the production UI with sample data](../../assets/battle/safari-arceus-encounter.png)
 
 This is a new screen; no previous Safari screen existed in a released build.
 See `Sources/PokeTokenBar/Resources/BattleText/safari-assets-notice.txt` and the

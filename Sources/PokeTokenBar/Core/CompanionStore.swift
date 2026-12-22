@@ -2803,6 +2803,11 @@ final class CompanionStore {
     var safariSession: SafariSession? { state.safariSession }
     var canEnterSafari: Bool { itemCount(.safariTicket) > 0 || state.safariSession != nil }
 
+    func hasGraduatedSpecies(_ speciesID: Int) -> Bool {
+        state.dex.contains { !$0.isReleased && $0.finalID == speciesID }
+            || state.collectedFinals.contains { $0.hasSuffix(":\(speciesID)") }
+    }
+
     func startSafari(area: SafariArea, catalog: SafariCatalog) throws {
         if state.safariSession != nil { return }
         guard area != .astralRuins else { throw SafariError.invalidAction }
@@ -2868,11 +2873,11 @@ final class CompanionStore {
             if session.phase == .finished && !session.claimed {
                 if var pokemon = session.carried {
                     if pokemon.profile.friendship == nil { pokemon.profile.friendship = PokemonProfile.startingFriendship }
-                    if let details = pokemonDetailsByID[pokemon.species.id] { pokemon.profile.enrich(with: details) }
+                    if let details = pokemonDetailsByID[pokemon.species.id] { pokemon.profile.enrich(with: details, form: pokemon.form) }
                     if !next.dex.contains(where: { $0.id == pokemon.id }) {
                         next.dex.append(DexEntry(id: pokemon.id, baseID: pokemon.species.id, finalID: pokemon.species.id,
                             chainOrder: [pokemon.species.id], rarity: pokemon.species.rarity, caughtAt: clock(),
-                            isShiny: pokemon.shiny, nature: pokemon.nature, profile: pokemon.profile))
+                            isShiny: pokemon.shiny, nature: pokemon.nature, profile: pokemon.profile, form: pokemon.form))
                         next.collectedFinals.insert("\(pokemon.species.id):\(pokemon.species.id)")
                     }
                     session.carried = pokemon

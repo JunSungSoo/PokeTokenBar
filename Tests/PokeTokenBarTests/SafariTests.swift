@@ -120,6 +120,26 @@ final class SafariEngineTests: XCTestCase {
             XCTAssertEqual(Set(picks), expected)
         }
     }
+
+    func testSafariArceusRollsEverySupportedFormAndKeepsItsTypeOnReload() throws {
+        let fullCatalog = try catalog()
+        let arceus = try XCTUnwrap(fullCatalog.species.first { $0.id == 493 })
+        let arceusOnly = SafariCatalog(species: [arceus])
+        var observed = Set<PokemonForm>()
+        for seed in 0..<256 {
+            var value = SafariSession(area: .astralRuins, seed: UInt64(seed), shinyDenominator: 64)
+            value.visited = [.plains, .lake, .astralRuins]
+            try value.continueJourney(catalog: arceusOnly)
+            let wild = try XCTUnwrap(value.wild)
+            let form = try XCTUnwrap(wild.form)
+            observed.insert(form)
+            XCTAssertEqual(wild.types, [form.rawValue])
+            let reopened = try JSONDecoder().decode(SafariSession.self, from: JSONEncoder().encode(value))
+            XCTAssertEqual(reopened.wild, wild)
+            try reopened.validate(catalog: fullCatalog)
+        }
+        XCTAssertEqual(observed, Set(PokemonForm.forms(speciesID: 493)))
+    }
     func testCatalogRejectsARegionLeftWithoutALegendEvenWhenTypesAndCountsRemainValid() throws {
         let catalog = try catalog()
         // Terrakion matches Mountain's Rock type too, but moving it leaves Dojo's
@@ -475,6 +495,35 @@ final class SafariStoreTests: XCTestCase {
     }
     override func tearDown() async throws { try? FileManager.default.removeItem(at:directory) }
     private func store() -> CompanionStore { CompanionStore(provider:SafariNoProvider(),fileURL:file,defaults:defaults) }
+
+    func testSafariArceusKeepsEncounterFormWhenCaughtAndGraduated() throws {
+        let catalog = try SafariCatalog.load()
+        let arceus = try XCTUnwrap(catalog.species.first { $0.id == 493 })
+        var value = SafariSession(area: .astralRuins, seed: 1, shinyDenominator: 64)
+        value.visited = [.plains, .lake, .astralRuins]
+        try value.continueJourney(catalog: SafariCatalog(species: [arceus]))
+        var wild = try XCTUnwrap(value.wild)
+        let legacy = try JSONEncoder().encode(SafariPokemon(species: arceus, profile: wild.profile, nature: wild.nature, shiny: false))
+        XCTAssertEqual(try JSONDecoder().decode(SafariPokemon.self, from: legacy).types, ["normal"])
+        wild.form = PokemonForm(rawValue: "fairy")
+        value.wild = wild
+        for candidate in 0..<1000 {
+            var attempt = value
+            attempt.randomState = UInt64(candidate)
+            try attempt.act(.ball)
+            if attempt.carried != nil { value.randomState = UInt64(candidate); break }
+        }
+        var state = store().state
+        state.safariSession = value
+        try JSONEncoder().encode(state).write(to: file)
+        let reopened = store()
+        try reopened.safariAct(.ball)
+        XCTAssertEqual(reopened.safariSession?.carried?.form, wild.form)
+        let resumed = store()
+        XCTAssertEqual(resumed.safariSession?.carried?.types, ["fairy"])
+        try resumed.finishAndDismissSafari()
+        XCTAssertEqual(store().state.dex.last?.form, wild.form)
+    }
     func testTicketPriceUsesShopDifficultyForDisplayAndCheckout() {
         let store = store()
         for (difficulty, expectedPrice) in [(0.1, 250_000_000), (1.0, 2_500_000_000), (2.0, 5_000_000_000)] {
@@ -601,6 +650,23 @@ final class SafariStoreTests: XCTestCase {
         XCTAssertThrowsError(try saved.finishAndDismissSafari())
         XCTAssertEqual(saved.state.dex.count,1)
     }
+    func testSafariGraduationMarkerRequiresAMatchingGraduatedSpecies() throws {
+        var state = store().state
+        state.dex = [
+            DexEntry(baseID: 4, finalID: 6, chainOrder: [4, 5, 6], rarity: .common, caughtAt: Date()),
+            DexEntry(baseID: 25, finalID: 25, chainOrder: [25], rarity: .common, caughtAt: Date(), releasedAt: Date())
+        ]
+        state.collectedFinals = ["129:130"]
+        try JSONEncoder().encode(state).write(to: file)
+        let loaded = store()
+        XCTAssertTrue(loaded.hasGraduatedSpecies(6))
+        XCTAssertFalse(loaded.hasGraduatedSpecies(5))
+        XCTAssertFalse(loaded.hasGraduatedSpecies(25))
+        XCTAssertTrue(loaded.hasGraduatedSpecies(130))
+        XCTAssertFalse(loaded.hasGraduatedSpecies(129))
+        XCTAssertFalse(loaded.hasGraduatedSpecies(30))
+    }
+
     func testRealCaptureKeepsEncounterNatureAndIVsInGraduatedLogAndOwnedIndividuals() throws {
         let catalog = try SafariCatalog.load(), store = store()
         try store.startSafari(area:.forest,catalog:catalog)
@@ -618,12 +684,14 @@ final class SafariStoreTests: XCTestCase {
         try JSONEncoder().encode(state).write(to:file)
         let capturing = self.store()
         XCTAssertEqual(capturing.safariSession?.wild,observed)
+        XCTAssertFalse(capturing.hasGraduatedSpecies(observed.species.id))
         try capturing.safariAct(.ball)
         XCTAssertEqual(capturing.safariSession?.carried,observed)
         let resumed = self.store()
         XCTAssertEqual(resumed.safariSession?.carried,observed)
         try resumed.finishAndDismissSafari()
         let owned = self.store(), entry = try XCTUnwrap(owned.dexEntriesSorted.first { $0.id == observed.id })
+        XCTAssertTrue(owned.hasGraduatedSpecies(observed.species.id))
         XCTAssertFalse(entry.isReleased); XCTAssertFalse(owned.isActiveDexEntry(entry))
         XCTAssertNotNil(entry.caughtAt)
         XCTAssertEqual(entry.nature,observed.nature)

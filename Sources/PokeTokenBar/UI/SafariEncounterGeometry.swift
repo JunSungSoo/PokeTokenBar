@@ -9,10 +9,10 @@ struct SafariEncounterGeometry {
     let spriteSize: CGSize
     /// Points per atlas pixel that reproduce `spriteSize`.
     let pixelScale: CGFloat
-    init(speciesID:Int) {
+    init(speciesID:Int, form: PokemonForm? = nil) {
         let sizes = PokeRogueSpriteSizes.shared
-        spriteSize = sizes.physicalSize(speciesID:speciesID,form:nil,back:false)
-        pixelScale = spriteSize.width / max(1, sizes.size(speciesID:speciesID,form:nil,back:false).width)
+        spriteSize = sizes.physicalSize(speciesID:speciesID,form:form,back:false)
+        pixelScale = spriteSize.width / max(1, sizes.size(speciesID:speciesID,form:form,back:false).width)
     }
 }
 
@@ -43,13 +43,13 @@ struct SafariEncounterSprite: View {
     var spriteStore: SpriteStore = .shared
     private var actor: BattleCombatant {
         BattleCombatant(id:wild.id,speciesID:wild.species.id,name:"",level:100,shiny:wild.shiny,
-                        active:true,form:nil,fainted:false,hp:1,maxHP:2,status:"",stats:nil)
+                        active:true,form:wild.form,fainted:false,hp:1,maxHP:2,status:"",stats:nil)
     }
     var body: some View {
         // The battle renderer crops one union of GIF alpha bounds and uses one
         // duration-weighted stance anchor, preserving animation without frame jitter.
         BattlePokemonSprite(pokemon:actor,back:false,size:SafariEncounterGeometry.slotWidth,
-                            pixelScale:SafariEncounterGeometry(speciesID:wild.species.id).pixelScale,spriteStore:spriteStore,bobsWhenStatic:true)
+                            pixelScale:SafariEncounterGeometry(speciesID:wild.species.id,form:wild.form).pixelScale,spriteStore:spriteStore,bobsWhenStatic:true)
             .id(wild.id)
             .scaleEffect(captureFrame?.pokemonScale ?? 1,anchor:.bottom)
             .colorMultiply(Color(red:1-(1-213.0/255)*(captureFrame?.pokemonLight ?? 0),
