@@ -16,26 +16,9 @@ struct BattlePartyIndicators: View {
                 let empty = index >= selected
                 let knockedOut = !empty && status != nil && index >= available
                 let unknown = !empty && status == nil
-                ZStack {
-                    Circle().fill(knockedOut || unknown ? Color(white: 0.25) : .white)
-                    if !knockedOut && !unknown {
-                        Rectangle().fill(.red)
-                            .frame(height: 7)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            .clipShape(Circle())
-                        Rectangle().fill(.black).frame(height: 1.5)
-                        Circle().fill(.white).overlay(Circle().strokeBorder(.black, lineWidth: 1)).frame(width: 4, height: 4)
-                    }
-                    Circle().strokeBorder(.black, lineWidth: 1)
-                    if knockedOut || unknown {
-                        Image(systemName: knockedOut ? "xmark" : "questionmark")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white)
-                    }
-                }
-                .frame(width: 14, height: 14)
-                .opacity(empty ? 0.28 : 1)
-                .accessibilityHidden(true)
+                BattlePartyBall(symbol: knockedOut ? "xmark" : unknown ? "questionmark" : nil)
+                    .opacity(empty ? 0.28 : 1)
+                    .accessibilityHidden(true)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -45,5 +28,30 @@ struct BattlePartyIndicators: View {
 
     private var summary: String {
         L(language).battlePartySummary(available: available, fainted: fainted, known: status != nil)
+    }
+}
+
+struct BattlePartyBall: View {
+    var symbol: String? = nil
+
+    var body: some View {
+        ZStack {
+            Circle().fill(symbol == nil ? .white : Color(white: 0.25))
+            if symbol == nil {
+                Rectangle().fill(.red)
+                    .frame(height: 7)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .clipShape(Circle())
+                Rectangle().fill(.black).frame(height: 1.5)
+                Circle().fill(.white).overlay(Circle().strokeBorder(.black, lineWidth: 1)).frame(width: 4, height: 4)
+            }
+            Circle().strokeBorder(.black, lineWidth: 1)
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: 14, height: 14)
     }
 }

@@ -19,7 +19,7 @@ first, and the keep/replace choice is made before the picker opens. The window s
 (area rules version 4 or older) restart the three-area count from their current area and
 keep their balls, catches and phase.
 The same species cannot appear in consecutive encounters, including after a restart.
-A Poké Ball appears next to a wild Pokémon if its species has a graduation record.
+If a wild Pokémon’s species has a graduation record, a small Poké Ball appears beside its name, after the shiny sparkle when present.
 
 Astral Ruins can be selected on the second move, as the third and final area of the trip.
 It has an original observatory backdrop. Its encounter pool consists of the remaining Gen I–V
