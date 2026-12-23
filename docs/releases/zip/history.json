@@ -1418,6 +1418,23 @@
         "더블 배틀 교체창에서는 카드 왼쪽과 오른쪽 테두리가 각각 같은 쪽 상대와의 상성을 나타냅니다. 기절한 상대 쪽에는 테두리가 표시되지 않습니다.",
         "챌린지에서 상대에게서 가져온 도구가 ‘없음’으로 표시되던 문제를 수정했습니다."
       ]
+    },
+    {
+      "date": "2026-12-23",
+      "time": "unknown",
+      "archive": "PokeTokenBar-3.4.1.zip",
+      "version": "3.4.1",
+      "evidence": "Release notes for the signed GitHub update v3.4.1. Publication time and asset checksum are provided by GitHub and the signed update manifest.",
+      "releaseURL": "https://github.com/JunSungSoo/PokeTokenBar/releases/tag/v3.4.1",
+      "turn": null,
+      "title": "Challenge battle window order between turns",
+      "commit": null,
+      "artifactAvailable": true,
+      "currentFilename": "PokeTokenBar-3.4.1.zip",
+      "releaseNumber": 3,
+      "changes": [
+        "챌린지 배틀에서 다음 기술을 선택할 차례가 되면 배틀 창이 사용 중인 다른 앱 앞으로 나오던 문제를 수정했습니다."
+      ]
     }
   ],
   "displayOrderWithinDate": "releaseNumberDescending",
