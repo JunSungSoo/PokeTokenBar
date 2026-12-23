@@ -158,6 +158,7 @@ Pi는 모델 여러 개를 세션 로그 하나로 흘려보낼 수 있습니다
 <br>포켓몬 선택창은 최근 졸업순으로 열립니다. 검색창 옆 메뉴에서 종족값 합계가 높거나 낮은 순, 최근 사용순으로 바꿀 수 있습니다. <a href="assets/screenshot-pokemon-selection-sort.png">포켓몬 선택창 정렬 메뉴</a>
 <br>포켓몬 위에 마우스를 2초간 올리면 능력치 6개와 현재 기술을 확인할 수 있습니다. <a href="assets/screenshot-pokemon-selection-hover.png">능력치와 기술 말풍선</a>
 <br>선발대에서 마지막으로 선택한 포켓몬의 공격 기술 중 가장 높은 배율로 상대의 테두리 색을 정합니다. 2배 이상이면 초록색, 모두 반감되거나 무효면 빨간색입니다. 최고 배율이 1배이거나 변화기만 있으면 테두리가 없습니다. 교체창에서는 체력, 지닌도구, 기술을 함께 확인할 수 있습니다. 더블 배틀에서는 카드 좌우가 각 상대와의 상성을 나타냅니다. <a href="assets/screenshot-battle-switch.png">더블 배틀 교체창</a>
+<br><a href="assets/screenshot-challenge-battle.png">챌린지 배틀</a>에서 턴이 진행되는 동안 다른 앱을 사용해도 다음 기술을 선택할 때 배틀 창이 앞으로 나오지 않습니다.
 </td>
 </tr>
 <tr>

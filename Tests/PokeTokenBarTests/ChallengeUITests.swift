@@ -851,6 +851,47 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
         }
     }
 
+    func testNextTurnPreservesAuxiliaryWindowOrderAndPosition() async throws {
+        let model = try fixture()
+        let controller = ChallengeWindowController(model: model,
+            identity: .init(nickname: "Test", code: "test", nonce: "test"),
+            allowsAudio: false, activity: ChallengeActivity())
+        defer { model.close(); controller.window?.close() }
+        for i in 0..<6 { model.select("owned-\(i)") }
+        await model.start()
+        beginPrepared(model)
+        let opening = try await wait(model)
+        controller.show(present: false)
+        controller.syncAuxiliaryWindows()
+        let field = try XCTUnwrap(controller.fieldWindow)
+        let stats = try XCTUnwrap(controller.statsWindow)
+        XCTAssertTrue(field.isVisible && stats.isVisible)
+        field.alphaValue = 0
+        stats.alphaValue = 0
+        field.orderOut(nil)
+        XCTAssertTrue(controller.auxiliary.fieldVisible)
+
+        model.didFinishPresentation()
+        try model.session.choose(.init(decisionID: opening.decisionID,
+            actions: [.init(kind: "move", index: 1, target: 0)], order: []))
+        _ = try await wait(model, after: opening.decisionID)
+        stats.setFrameOrigin(stats.frame.origin.applying(.init(translationX: 30, y: 20)))
+        let movedFrame = stats.frame
+        controller.syncAuxiliaryWindows()
+        model.didFinishPresentation()
+        XCTAssertEqual(model.screen, .battle)
+        controller.syncAuxiliaryWindows()
+        XCTAssertFalse(field.isVisible)
+        XCTAssertEqual(stats.frame, movedFrame)
+
+        controller.showAuxiliary(.field)
+        XCTAssertTrue(field.isVisible)
+        try model.session.surrender()
+        model.runningDidEnd()
+        controller.syncAuxiliaryWindows()
+        XCTAssertFalse(field.isVisible || stats.isVisible)
+    }
+
     func testOffscreenWindowCloseReleasesHostingAndActivity()async throws {
         let m=try fixture(),activity=ChallengeActivity()
         let controller=ChallengeWindowController(model:m,identity:.init(nickname:"Test",code:"test",nonce:"test"),allowsAudio:false,activity:activity)

@@ -16,6 +16,7 @@ import SwiftUI
     private var player:BattleMusicPlayer?
     private var confirming=false
     private var visiblePresentation=true
+    private var battlePanelsPresented = false
     init(model:ChallengeUIModel,identity:BattleIdentity,allowsAudio:Bool=true,
          audioSettings:BattleAudioSettings = BattleAudioSettings(defaults:.standard),activity:ChallengeActivity = .shared) {
         self.model=model;self.battle=ChallengeBattleAdapter(model:model,identity:identity)
@@ -83,17 +84,23 @@ import SwiftUI
         window.title=title
         model.synchronizeChampionAward()
         refreshMusic()
-        if model.screen == .battle,visiblePresentation {
+        if visiblePresentation { syncAuxiliaryWindows() }
+        if model.screen != .battle {
+            let title=window.frame.height-window.contentRect(forFrameRect:window.frame).height
+            let height=min(742.0,((window.screen ?? NSScreen.main)?.visibleFrame.height ?? 770)-title)
+            window.minSize=NSSize(width:preferredWidth,height:440)
+            if abs(window.contentRect(forFrameRect:window.frame).height-height)>1 {window.setContentSize(NSSize(width:max(preferredWidth,window.contentRect(forFrameRect:window.frame).width),height:height))}
+        }
+    }
+    func syncAuxiliaryWindows() {
+        let inBattle = model.screen == .battle
+        guard inBattle != battlePanelsPresented else { return }
+        battlePanelsPresented = inBattle
+        if inBattle {
             if auxiliary.fieldVisible {showAuxiliary(.field)}
             if auxiliary.statsVisible {showAuxiliary(.stats)}
         } else {
             fieldWindow?.orderOut(nil);statsWindow?.orderOut(nil)
-            if model.screen != .battle {
-                let title=window.frame.height-window.contentRect(forFrameRect:window.frame).height
-                let height=min(742.0,((window.screen ?? NSScreen.main)?.visibleFrame.height ?? 770)-title)
-                window.minSize=NSSize(width:preferredWidth,height:440)
-                if abs(window.contentRect(forFrameRect:window.frame).height-height)>1 {window.setContentSize(NSSize(width:max(preferredWidth,window.contentRect(forFrameRect:window.frame).width),height:height))}
-            }
         }
     }
     func showAuxiliary(_ kind:BattleAuxiliaryKind) {
@@ -178,6 +185,7 @@ import SwiftUI
     func windowWillClose(_ notification:Notification) {
         guard notification.object as? NSWindow === window else{return}
         model.close();activity.mode=nil;stopMusic()
+        battlePanelsPresented = false
         for panel in [fieldWindow,statsWindow].compactMap({$0}){panel.orderOut(nil);panel.contentViewController=nil;if let parent=panel.parent{parent.removeChildWindow(panel)}}
         fieldWindow=nil;statsWindow=nil
         window?.contentViewController=nil;window=nil
