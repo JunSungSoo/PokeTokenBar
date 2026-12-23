@@ -206,6 +206,7 @@ struct TradeView: View {
                     }
                     ForEach(offers) { item in
                         offerRow(item: item, badge: item.isActiveMon ? l.dexRaising : nil)
+                            .pokemonHover(item, store: store)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

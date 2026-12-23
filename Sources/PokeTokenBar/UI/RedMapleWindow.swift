@@ -93,6 +93,7 @@ struct PokemonItemSelectionView:View {
                             .background(selectedID == entry.id ? Color.accentColor.opacity(0.14):Color.secondary.opacity(0.06))
                             .clipShape(RoundedRectangle(cornerRadius:10))
                         }.buttonStyle(.plain).accessibilityIdentifier(accessibilityPrefix + "-target-" + entry.id)
+                            .pokemonHover(entry, store: store)
                     }
                 }.reservesScrollerLane()
             }

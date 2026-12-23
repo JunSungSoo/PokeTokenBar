@@ -27,6 +27,7 @@ struct BattleView: View {
     @State private var choices: [Int: BattleAction] = [:]
     @State private var moveSelection = BattleMoveSelection()
     @State private var editingSlot = 0
+    @State private var switchDecision: String?
     @State private var megaSelection=BattleMegaSelection()
     @State private var musicEnabled = true
     @State private var effectsBusy = false
@@ -108,6 +109,20 @@ struct BattleView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .windowBackgroundColor))
         .environment(\.locale,store.state.language.displayLocale)
+        .sheet(isPresented: Binding(get: { switchDecision != nil }, set: { if !$0 { switchDecision = nil } })) {
+            if let frame = battle.frame, let slot = frame.slots.first(where: { $0.slot == editingSlot }) {
+                BattleSwitchPicker(party: frame.own, opponents: frame.foe, registeredTeam: battle.registeredTeam,
+                                   slot: slot, choices: choices, language: store.language, onSelect: { id in
+                    defer { switchDecision = nil }
+                    guard let decision = switchDecision, decision == currentDecision, let current = battle.frame,
+                          let command = current.slots.first(where: { $0.slot == slot.slot }),
+                          let action = BattleSwitchOption.action(for: id, in: current.own, slot: command,
+                                                                choices: choices) else { return }
+                    choices[slot.slot] = action
+                }, onCancel: { switchDecision = nil })
+            }
+        }
+        .onChange(of: currentDecision) { _, _ in switchDecision = nil }
         .onChange(of: audioSettings?.effectsVolume, initial: true) { _, volume in
             roguePlayer.setEffectsVolume(allowsEffectsAudio ? (volume ?? 0) : 0)
         }
@@ -124,6 +139,12 @@ struct BattleView: View {
         }
         .onChange(of: battle.phase, initial: true) { _, phase in if phase == .playing { onPlayMusic() } }
     }
+    private var currentDecision: String? {
+        guard battle.phase == .playing, !battle.submitted, !battle.presentation.pending, !effectsBusy,
+              let frame = battle.frame, !frame.ended, !frame.waiting, !frame.preview else { return nil }
+        return frame.decisionID
+    }
+
     private var header: some View {
         VStack(spacing: 8) {
         HStack(spacing: 14) {
@@ -408,14 +429,10 @@ struct BattleView: View {
                                         .lineLimit(2)
                                 }
                             }
-                            Menu(l.battleSwitch) {
-                                ForEach(Array(frame.own.enumerated()), id: \.element.id) { index, pokemon in
-                                    Button(l.battleSwitchSummary(pokemon)) { choices[slot.slot] = BattleAction(kind: "switch", index: index + 1, target: 0) }
-                                        .disabled(pokemon.active || pokemon.fainted || choices.contains(where: {
-                                            $0.key != slot.slot && $0.value.kind == "switch" && $0.value.index == index + 1
-                                        }))
-                                }
-                            }.disabled(slot.trapped && !slot.mustSwitch)
+                            Button(l.battleSwitch, systemImage: "arrow.left.arrow.right") {
+                                switchDecision = currentDecision
+                            }.disabled((slot.trapped && !slot.mustSwitch) || currentDecision == nil)
+                                .accessibilityIdentifier("battle-switch-\(slot.slot)")
                                 .help(slot.trapped && !slot.mustSwitch ? l.battleTrappedNotice : l.battleSwitch)
                             if slot.trapped && !slot.mustSwitch {
                                 Text(l.battleTrappedNotice).font(.caption).foregroundStyle(.orange)

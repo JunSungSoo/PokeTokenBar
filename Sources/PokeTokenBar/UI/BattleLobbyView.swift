@@ -159,6 +159,7 @@ struct BattleLobbyView: View {
                                 .disabled(position == orderedIDs.count - 1)
                         }.buttonStyle(.borderless)
                     }.padding(5).background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 6))
+                        .pokemonHover(entry, store: store)
                 }
             }
             ForEach(orderedIDs.count..<limit, id: \.self) { position in
@@ -207,6 +208,7 @@ struct BattleLobbyView: View {
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .disabled(building || duplicate)
+                    .pokemonHover(entry, store: store)
             }
             Button(l.battleRegisterTeam) { prepareRegistration() }.buttonStyle(.borderedProminent)
                 .disabled(selectedIDs.count != 6 || building)
@@ -221,7 +223,7 @@ struct BattleLobbyView: View {
                 enabled: battle.canSelectLineup && !battle.localReady, onSelect: { id in
                     if lineupIDs.contains(id) { lineupIDs.removeAll { $0 == id } }
                     else if lineupIDs.count < battle.mode.battleSize { lineupIDs.append(id) }
-                }, collection: store.state)
+                }, collection: store.state, registeredTeam: battle.registeredTeam)
             if battle.canSelectLineup {
                 Text(l.battleLineupHint(battle.mode)).font(.caption).foregroundStyle(.secondary)
                 Text(l.battleSelectionOrder).font(.caption).foregroundStyle(.secondary)

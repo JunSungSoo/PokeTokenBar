@@ -13,7 +13,7 @@ import SwiftUI
                 Text(nature).font(.caption.weight(.medium))
                 Text(moves).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
             }.frame(maxWidth:.infinity,alignment:.leading)
-        }.help("\(L(language).nature): \(nature) · \(moves)")
+        }
             .accessibilityIdentifier("challenge-loadout-\(entry.id)")
     }
 }

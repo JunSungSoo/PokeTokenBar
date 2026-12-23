@@ -16,6 +16,17 @@ function team(prefix, species = 'Smeargle', ability = 'Own Tempo', moves = ['tac
 function engine(own = team('a'), foe = team('b', 'Snorlax', 'Immunity')) {
   return new OwnedBattle('singles', [own, foe], [1, 2, 3, 4], {profile:'challenge'});
 }
+test('switch cards get the current moves of the local party only', () => {
+  const battle = engine();
+  const frame = battle.frame(0);
+  assert.deepEqual(frame.own[0].moveIDs, ['tackle', 'recover', 'curse', 'weatherball']);
+  assert.deepEqual(frame.own[1].moveIDs, ['splash']);
+  assert.equal(frame.foe[0].moveIDs, undefined);
+  assert.equal(battle.frame(1).foe[0].moveIDs, undefined);
+  const lead = battle.battle.sides[0].active[0];
+  lead.moveSlots[0].id = 'surf';
+  assert.equal(battle.frame(0).own[0].moveIDs[0], 'surf');
+});
 test('Weather Ball inspection follows effective weather without changing battle state or RNG', () => {
   for (const [weather, type] of [['sunnyday','Fire'], ['raindance','Water'], ['sandstorm','Rock'], ['hail','Ice']]) {
     const battle = engine();

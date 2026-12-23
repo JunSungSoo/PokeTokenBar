@@ -65,13 +65,43 @@ extension L {
                  "Kostet die Hälfte der maximalen KP. Das Ziel verliert am Rundenende 1/4 seiner maximalen KP, bis es ausgewechselt wird.",
                  "Расходует половину максимальных ОЗ. Цель теряет 1/4 максимальных ОЗ в конце каждого хода до замены.")
     }
+    var battleInPlay: String {
+        t("출전 중", "Active", "出場中", "En combate", "Au combat", "Em campo", "Im Kampf", "В бою")
+    }
+
+    func battleCurrentItem(_ item: String?) -> String {
+        guard let item, !item.isEmpty else { return battleNoItem }
+        if let registered = BattleHeldItems.item(item) { return registered.name(lang) }
+        // Trainer items obtained by Trick are not selectable during registration.
+        switch BattleTextCatalog.key(item) {
+        case "eviolite": return t("진화의휘석","Eviolite","しんかのきせき","Mineral Evol","Évoluroc","Eviolita","Evolith","Эвиолит")
+        case "heatrock": return t("뜨거운바위","Heat Rock","あついいわ","Roca Calor","Roche Chaude","Rocha Quente","Heißbrocken","Горячий камень")
+        case "custapberry": return t("애슈열매","Custap Berry","イバンのみ","Baya Chiri","Baie Chérim","Fruta Custap","Eipfelbeere","Ягода Кастап")
+        case "whiteherb": return t("하양허브","White Herb","しろいハーブ","Hierba Blanca","Herbe Blanche","Erva Branca","Schlohkraut","Белая трава")
+        case "choiceband": return t("구애머리띠","Choice Band","こだわりハチマキ","Cinta Elegida","Bandeau Choix","Faixa de Escolha","Wahlband","Повязка выбора")
+        case "blacksludge": return t("검은진흙","Black Sludge","くろいヘドロ","Lodo Negro","Boue Noire","Lodo Negro","Giftschleim","Чёрная жижа")
+        case "chestoberry": return t("유루열매","Chesto Berry","カゴのみ","Baya Atania","Baie Maron","Fruta Chesto","Maronbeere","Ягода Често")
+        case "flameorb": return t("화염구슬","Flame Orb","かえんだま","Llamasfera","Orbe Flamme","Orbe de Chamas","Heiß-Orb","Огненная сфера")
+        case "lightball": return t("전기구슬","Light Ball","でんきだま","Bola Luminosa","Balle Lumière","Bola de Luz","Kugelblitz","Световой шар")
+        case "choicespecs": return t("구애안경","Choice Specs","こだわりメガネ","Gafas Elegidas","Lunettes Choix","Óculos de Escolha","Wahlglas","Очки выбора")
+        case "flyinggem": return t("비행주얼","Flying Gem","ひこうのジュエル","Gema Voladora","Joyau Vol","Joia Voadora","Flugjuwel","Летающий самоцвет")
+        case "liechiberry": return t("치리열매","Liechi Berry","チイラのみ","Baya Lichi","Baie Lichii","Fruta Liechi","Lydzibeere","Ягода Личи")
+        case "lightclay": return t("빛의점토","Light Clay","ひかりのねんど","Refleluz","Lumargile","Argila Leve","Lichtlehm","Светлая глина")
+        case "damprock": return t("축축한바위","Damp Rock","しめったいわ","Roca Lluvia","Roche Humide","Rocha Úmida","Nassbrocken","Влажный камень")
+        case "yacheberry": return t("플카열매","Yache Berry","ヤチェのみ","Baya Rimoya","Baie Nanone","Fruta Yache","Kiroyabeere","Ягода Яче")
+        case "fightinggem": return t("격투주얼","Fighting Gem","かくとうのジュエル","Gema Lucha","Joyau Combat","Joia Lutadora","Kampfjuwel","Боевой самоцвет")
+        case "chopleberry": return t("로플열매","Chople Berry","ヨプのみ","Baya Pomaro","Baie Pomroz","Fruta Chople","Rospelbeere","Ягода Чопл")
+        default: return item
+        }
+    }
+
     func battleSwitchSummary(_ pokemon: BattleCombatant) -> String {
         let catalog = BattleTextCatalog.shared
         var parts = [catalog.speciesName(pokemon.speciesID, language: lang), "HP \(pokemon.hp)/\(pokemon.maxHP)"]
         if !pokemon.status.isEmpty { parts.append(battleStatus(pokemon.status)) }
-        parts.append(battleHeldItem + " " + (BattleHeldItems.item(pokemon.item)?.name(lang) ?? battleNoItem))
+        parts.append(battleHeldItem + " " + battleCurrentItem(pokemon.item))
         if pokemon.active {
-            parts.append(t("출전 중", "Active", "出場中", "En combate", "Au combat", "Em campo", "Im Kampf", "В бою"))
+            parts.append(battleInPlay)
         }
         if pokemon.fainted { parts.append(battleEvent("faint")) }
         return parts.joined(separator: " · ")

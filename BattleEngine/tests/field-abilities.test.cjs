@@ -157,6 +157,7 @@ test('Illusion keeps the opposing species disguised until a real hit reveals it'
   const e=battle(mode,mon('Zoroark','Illusion'),mon('Smeargle','Own Tempo',['tackle','psychic','soak']));
   const disguised=e.battle.sides[0].active[0].illusion;
   assert.ok(disguised);assert.equal(e.frame(1).foe[0].speciesID,disguised.species.num);
+  assert.deepEqual(e.frame(1).foe[0].visibleTypes,disguised.getTypes());
   assert.equal(e.frame(0).own[0].speciesID,571);
   assert.equal(e.frame(1).slots[0].moves[1].matchups[0].name,disguised.species.name);
   assert.equal(e.frame(1).slots[0].moves[1].matchups[0].multiplier,2**dex.getEffectiveness('Psychic',disguised),'Preview must compare visible disguise types, not reveal the hidden Dark type');
@@ -164,6 +165,7 @@ test('Illusion keeps the opposing species disguised until a real hit reveals it'
   turn(e,1,3);
   assert.equal(e.frame(1).foe[0].speciesID,disguised.species.num);
   assert.equal(e.frame(1).slots[0].moves[1].matchups[0].multiplier,1,'A public Soak type change remains visible while disguised');
+  assert.deepEqual(e.frame(1).foe[0].visibleTypes,['Water']);
   turn(e);assert.equal(e.frame(1).foe[0].speciesID,571);
  }
 });

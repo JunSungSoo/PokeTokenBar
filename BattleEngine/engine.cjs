@@ -407,9 +407,16 @@ class OwnedBattle {
         category:move.category,source,targets:targets.length ? targets : [{position:source,hit:true}]}];
     });
     const decisionID = `${b.turn}:${side.requestState}:${side.activeRequest?.rqid || ''}:${b.log.length}`;
+    const scene = this.scene(player);
+    scene.own.forEach((member, index) => {
+      member.moveIDs = side.pokemon[index].moveSlots.map(slot => slot.id);
+    });
+    side.foe.active.filter(Boolean).forEach((target, index) => {
+      scene.foe[index].visibleTypes = visibleTypes(target);
+    });
     return {revision:REVISION,...(this.profile==='challenge'?{resources:resourcesFor(side)}:{}),turn:b.turn,decisionID,preview:!!request.teamPreview,
       waiting:!!request.wait || side.isChoiceDone() || b.ended,
-      ...this.scene(player),slots,
+      ...scene,slots,
       log,logOffset,effects,scenes:this.scenes[player].filter(s=>s.id>=logOffset), ended:b.ended,
       winner:b.ended ? (b.winner==='p1' ? 0 : b.winner==='p2' ? 1 : -1) : null};
   }

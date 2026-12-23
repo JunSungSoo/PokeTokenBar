@@ -101,5 +101,6 @@ import SwiftUI
                 .background((item.teamWide || targetID==pokemon.id) ? Color.accentColor.opacity(0.15):Color.secondary.opacity(0.07),in:RoundedRectangle(cornerRadius:9))
         }.buttonStyle(.plain).disabled(item.teamWide || !model.canPurchase(item,targetID:pokemon.id))
             .accessibilityIdentifier("challenge-shop-target-\(pokemon.id)")
+            .pokemonHover(pokemon, language: model.store.language)
     }
 }

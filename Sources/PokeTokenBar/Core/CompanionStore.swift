@@ -2584,6 +2584,11 @@ final class CompanionStore {
         return true
     }
 
+    func previewDetails(speciesID: Int) async -> PokemonDetails? {
+        if let details = pokemonDetailsByID[speciesID] { return details }
+        return try? await detailProvider?.pokemonDetails(speciesID: speciesID)
+    }
+
     /// Loads immutable PokéAPI metadata and persists any deferred profile fields exactly once.
     func loadPokemonDetails(speciesID: Int) async {
         if let details = pokemonDetailsByID[speciesID] {

@@ -55,6 +55,7 @@ struct BattleRosterPresetEditor: View {
                             }
                             .disabled(position == nil && (ids.count >= mode.teamSize ||
                                 BattleTeamBuilder.hasSelectedSpecies(entry, selectedIDs: ids, entries: candidates)))
+                            .pokemonHover(entry, store: store)
                             if position != nil {
                                 Button(BattleHeldItems.item(loadout.items[entry.id])?.name(store.language) ?? l.battleNoItem) {
                                     editingItem = entry

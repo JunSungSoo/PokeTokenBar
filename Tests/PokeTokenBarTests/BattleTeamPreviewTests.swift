@@ -26,22 +26,40 @@ final class BattleTeamPreviewTests: XCTestCase {
         XCTAssertEqual(own.map(\.id), ["fire", "electric", "water"])
     }
 
-    func testRosterMatchupsRespectDualTypesImmunityAndBW2SteelResistance() {
-        let electric=member(26,"electric")
-        let strong=BattleRosterMatchup.evaluate(electric,against:member(130,"gyarados"))
-        XCTAssertEqual(strong.outgoing,4);XCTAssertEqual(strong.advantage,.strong)
-        let weak=BattleRosterMatchup.evaluate(electric,against:member(260,"swampert"))
-        XCTAssertEqual(weak.outgoing,0);XCTAssertEqual(weak.incoming,2);XCTAssertEqual(weak.advantage,.weak)
-        XCTAssertEqual(BattleRosterMatchup.evaluate(member(128,"tauros"),against:member(143,"snorlax")).advantage,.neutral)
-        XCTAssertEqual(BattleRosterMatchup.evaluate(member(445,"garchomp"),against:member(149,"dragonite")).advantage,.neutral)
-        let gen5=BattleRosterMatchup.evaluate(member(94,"gengar"),against:member(376,"metagross"))
-        XCTAssertEqual(gen5.outgoing,1);XCTAssertEqual(gen5.advantage,.weak)
+    private func attacker(_ id: Int, _ key: String, _ moves: [String], form: PokemonForm? = nil) -> BattlePokemon {
+        BattlePokemon(id: key, speciesID: id, species: "", displayName: "", level: 50, ability: "",
+                      nature: "hardy", gender: "", shiny: false, form: form, ivs: [:], stats: [:], moves: moves)
     }
+
+    func testRosterUsesBestAttackEvenWhenSpeciesTypeAndStatusSuggestOtherwise() {
+        let gyarados = member(130, "gyarados")
+        func matchup(_ moves: [String], against foe: BattleRosterMember) -> BattleRosterMatchup {
+            BattleRosterMatchup.evaluate(attacker(6, "fire", moves), against: foe)
+        }
+        XCTAssertEqual(matchup(["thunder-wave", "surf", "thunder-punch"], against: gyarados).multiplier, 4)
+        XCTAssertEqual(matchup(["thunder-wave", "surf"], against: gyarados).advantage, .weak)
+        XCTAssertEqual(matchup(["tackle", "surf"], against: gyarados).advantage, .neutral)
+        XCTAssertEqual(matchup(["thunderbolt"], against: member(260, "swampert")).multiplier, 0)
+        XCTAssertEqual(matchup(["shadow-ball"], against: member(212, "scizor")).multiplier, 0.5)
+        XCTAssertEqual(matchup(["moonblast"], against: member(445, "garchomp")).multiplier, 2)
+        XCTAssertNil(matchup(["protect", "thunder-wave"], against: gyarados).multiplier)
+        XCTAssertEqual(matchup([], against: gyarados).advantage, .neutral)
+        let arceus = attacker(493, "arceus", ["judgment"], form: PokemonForm("electric"))
+        XCTAssertEqual(BattleRosterMatchup.evaluate(arceus, against: gyarados).multiplier, 4)
+        let values = ["hp": 31, "atk": 31, "def": 31, "spe": 31, "spa": 30, "spd": 31]
+        let hiddenPower = BattleRosterMatchup.evaluate(moves: ["hidden-power"], speciesID: 6,
+                                                       form: nil, ivs: values, against: ["water", "flying"])
+        XCTAssertEqual(hiddenPower.multiplier, 4)
+    }
+    private var registered: [BattlePokemon] {
+        [attacker(6, "fire", ["thunderbolt"]), attacker(26, "electric", ["surf", "thunder-wave"])]
+    }
+
     func testLastSelectedMemberUpdatesOpponentBorderAndClearingRestoresIt() throws {
         let own=[member(6,"fire"),member(26,"electric")]
         let foe=[member(130,"foe")]
         func border(_ selected:[String]) throws -> (green:Int,red:Int) {
-            let view=BattleTeamPreview(own:own,opponent:foe,selected:selected,mode:.singles,language:.ko,enabled:true,onSelect:{_ in})
+            let view=BattleTeamPreview(own:own,opponent:foe,selected:selected,mode:.singles,language:.ko,enabled:true,onSelect:{_ in},registeredTeam:registered)
             let image=try XCTUnwrap(ImageRenderer(content:view.frame(width:320)).cgImage)
             let bitmap=NSBitmapImageRep(cgImage:image)
             var green=0,red=0
@@ -52,8 +70,8 @@ final class BattleTeamPreviewTests: XCTestCase {
             }
             return(green,red)
         }
-        XCTAssertGreaterThan(try border(["fire","electric"]).green,10)
-        XCTAssertGreaterThan(try border(["electric","fire"]).red,10)
+        XCTAssertGreaterThan(try border(["fire","electric"]).red,10)
+        XCTAssertGreaterThan(try border(["electric","fire"]).green,10)
         let empty=try border([])
         XCTAssertEqual(empty.green,0);XCTAssertEqual(empty.red,0)
     }
@@ -61,7 +79,7 @@ final class BattleTeamPreviewTests: XCTestCase {
         let own=[member(6,"fire"),member(26,"electric"),member(3,"grass"),member(9,"water"),member(143,"normal"),member(94,"ghost")]
         let foe=[member(130,"foe")]
         func pixels(_ selected:[String])throws->(green:Int,red:Int) {
-            let view=BattleTeamPreview(own:own,opponent:foe,selected:selected,mode:.singles,language:.ko,enabled:true,onSelect:{_ in},selectionLimit:6)
+            let view=BattleTeamPreview(own:own,opponent:foe,selected:selected,mode:.singles,language:.ko,enabled:true,onSelect:{_ in},selectionLimit:6,registeredTeam:registered)
             let bitmap=NSBitmapImageRep(cgImage:try XCTUnwrap(ImageRenderer(content:view.frame(width:620)).cgImage))
             var green=0,red=0
             for y in (bitmap.pixelsHigh-82)..<(bitmap.pixelsHigh-10) {
@@ -71,8 +89,8 @@ final class BattleTeamPreviewTests: XCTestCase {
             }
             return(green,red)
         }
-        XCTAssertGreaterThan(try pixels(["grass","water","normal","ghost","fire","electric"]).green,10)
-        XCTAssertGreaterThan(try pixels(["grass","water","normal","ghost","electric","fire"]).red,10)
+        XCTAssertGreaterThan(try pixels(["grass","water","normal","ghost","fire","electric"]).red,10)
+        XCTAssertGreaterThan(try pixels(["grass","water","normal","ghost","electric","fire"]).green,10)
         XCTAssertEqual(try pixels([]).green,0);XCTAssertEqual(try pixels([]).red,0)
     }
     func testRosterTypesUseBW2AndFormsInTheSelectedLanguage() {

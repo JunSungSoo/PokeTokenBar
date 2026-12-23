@@ -49,7 +49,7 @@ struct BattleOwnStats: View {
         let l = L(language)
         let item = BattleHeldItems.item(pokemon.item)
         return VStack(alignment: .leading, spacing: 3) {
-            Text(l.battleHeldItem + ": " + (item?.name(language) ?? l.battleNoItem))
+            Text(l.battleHeldItem + ": " + l.battleCurrentItem(pokemon.item))
                 .font(.caption.weight(.semibold))
             if let item, let description = item.descriptions[language.rawValue] {
                 Text(description)

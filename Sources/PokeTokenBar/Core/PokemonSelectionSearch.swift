@@ -25,16 +25,20 @@ struct PokemonSelectionSearch {
     var query = ""
     var sort: Sort = .graduated
 
-    private static let totals: [String: Int] = {
-        guard let url = AppResources.module.url(forResource: "base-stat-totals", withExtension: "json",
+    private static let stats: [String: [String: Int]] = {
+        guard let url = AppResources.module.url(forResource: "base-stats", withExtension: "json",
                                                 subdirectory: "BattleText"),
               let data = try? Data(contentsOf: url) else { return [:] }
-        return (try? JSONDecoder().decode([String: Int].self, from: data)) ?? [:]
+        return (try? JSONDecoder().decode([String: [String: Int]].self, from: data)) ?? [:]
     }()
 
+    static func baseStats(_ speciesID: Int, form: PokemonForm?) -> [String: Int] {
+        if let form, let values = stats["\(speciesID):\(form.rawValue)"] { return values }
+        return stats[String(speciesID)] ?? [:]
+    }
+
     static func baseStatTotal(_ speciesID: Int, form: PokemonForm?) -> Int {
-        if let form, let total = totals["\(speciesID):\(form.rawValue)"] { return total }
-        return totals[String(speciesID)] ?? 0
+        baseStats(speciesID, form: form).values.reduce(0, +)
     }
 
     func entries(_ entries: [DexEntry], in state: CompanionState) -> [DexEntry] {

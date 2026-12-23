@@ -155,6 +155,8 @@ Pi can route more than one model through a single session log. Usage is now attr
 Open a species in the <b>Pokédex</b> to inspect each individual: level, gender, nature, ability, IVs, calculated stats, and learned moves. Species descriptions, abilities, and moves use your selected language, with English as the fallback when PokéAPI has no translation.
 Friendship appears beside nature in the <b>Individual</b> section. It affects Return and Frustration, and reaching 255 for the first time earns that Pokémon's Trainer two Rare Candies. Search by name or Pokédex number when selecting Pokémon for items, battles, presets, trades, or Challenge. <a href="assets/screenshot-pokemon-friendship.png">Friendship in the detail view (Korean sample)</a>.
 <br>Pokémon selection lists show the most recent graduates first. You can also sort by base stat total in either direction or by recent use. <a href="assets/screenshot-pokemon-selection-sort.png">Selection menu (Korean sample)</a>
+<br>Hover over a Pokémon for two seconds to see its six stats and current moves. <a href="assets/screenshot-pokemon-selection-hover.png">Stats and moves (Korean sample)</a>
+<br>Opponent outlines show the best type multiplier among the last selected Pokémon’s damaging moves. Green means 2× or higher. Red means every attack is resisted or ineffective. A best result of 1× or a set of only status moves leaves the outline blank. The switch window shows HP, held items and moves. In doubles, the left and right halves of each outline correspond to the opponents on those sides. <a href="assets/screenshot-battle-switch.png">Doubles switch window (Korean sample)</a>
 </td>
 </tr>
 <tr>

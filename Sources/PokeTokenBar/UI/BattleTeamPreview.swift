@@ -13,6 +13,7 @@ struct BattleTeamPreview: View {
     var selectionLimit:Int? = nil
     var leadIDs: Set<String>? = nil
     var collection = CompanionState()
+    var registeredTeam: [BattlePokemon] = []
     @State private var searchFilter = PokemonSelectionSearch()
     private var l: L { L(language) }
     var body: some View {
@@ -35,6 +36,7 @@ struct BattleTeamPreview: View {
                     }.buttonStyle(.plain)
                         .disabled(!enabled || (position == nil && selected.count >= (selectionLimit ?? mode.battleSize)))
                         .accessibilityIdentifier("battle-preview-own-\(member.id)")
+                        .pokemonHover(registeredTeam.first { $0.id == member.id }, language: language)
                         .accessibilityLabel(rosterLabel(member))
                         .accessibilityValue(position.map { "\($0 + 1) · " + l.battleSelected } ?? "")
                 }
@@ -54,12 +56,12 @@ struct BattleTeamPreview: View {
         }
     }
     private func opponentCard(_ member:BattleRosterMember)->some View {
-        let focused=own.first{$0.id==selected.last}
+        let focused=registeredTeam.first{$0.id==selected.last}
         let matchup=focused.map{BattleRosterMatchup.evaluate($0,against:member)}
-        let color:Color=matchup?.advantage == .strong ? .green:matchup?.advantage == .weak ? .red:.clear
+        let color = matchup?.borderColor ?? .clear
         return card(member,position:nil)
             .overlay { RoundedRectangle(cornerRadius:6).strokeBorder(color,lineWidth:2) }
-            .help(matchup.map{l.battleRosterTypeMatchup($0.outgoing,incoming:$0.incoming)} ?? "")
+            .help(matchup.map { l.battleAttackMatchup($0) } ?? "")
     }
     private func rosterLabel(_ member:BattleRosterMember)->String {
         let name=BattleTextCatalog.shared.speciesName(member.speciesID,language:language)
@@ -86,5 +88,15 @@ struct BattleTeamPreview: View {
                         .foregroundStyle(.white).background(Color.accentColor, in: RoundedRectangle(cornerRadius: 3))
                 }
             }
+    }
+}
+
+extension BattleRosterMatchup {
+    var borderColor: Color {
+        switch advantage {
+        case .strong: .green
+        case .weak: .red
+        case .neutral: .clear
+        }
     }
 }

@@ -40,6 +40,7 @@ import SwiftUI
                                     }.padding(8).contentShape(Rectangle())
                                         .background(model.shinyRewardSelection==entry.id ? Color.accentColor.opacity(0.16):Color.secondary.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
                                 }.buttonStyle(.plain).accessibilityIdentifier("challenge-shiny-target-\(entry.id)")
+                                    .pokemonHover(entry, store: model.store)
                             }
                         }.reservesScrollerLane()
                     }

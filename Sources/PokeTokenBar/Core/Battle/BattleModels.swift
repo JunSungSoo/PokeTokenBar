@@ -110,6 +110,8 @@ struct BattleCombatant: Codable, Sendable, Identifiable {
     var item: String? = nil
     var mega: Bool? = nil
     var effects: [String]? = nil
+    var moveIDs: [String]? = nil
+    var visibleTypes: [String]? = nil
 }
 struct BattleEffectPosition: Codable, Sendable, Hashable {
     let own: Bool

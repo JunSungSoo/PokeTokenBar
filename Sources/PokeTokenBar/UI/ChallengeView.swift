@@ -134,6 +134,7 @@ import SwiftUI
                             Button(BattleHeldItems.item(model.itemLoadout.items[id])?.name(model.store.language) ?? l.battleNoItem){editingItem=entry}
                                 .font(.caption2).lineLimit(1).accessibilityIdentifier("challenge-item-\(id)")
                         }.padding(9).frame(maxWidth:.infinity).background(.quaternary,in:RoundedRectangle(cornerRadius:8))
+                            .pokemonHover(entry, store: model.store)
                     }
                 }
             }
@@ -156,6 +157,7 @@ import SwiftUI
                     }.padding(5).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(model.building || duplicate || (!selected && model.selectedIDs.count==6))
                     .accessibilityIdentifier("challenge-select-\(entry.id)")
+                    .pokemonHover(entry, store: model.store)
             }
         }
     }
@@ -177,7 +179,8 @@ import SwiftUI
                 opponent:(model.preparationOpponent?.team ?? []).map(BattleRosterMember.init),
                 selected:model.preparationOrder,mode:battle.mode,language:model.store.language,enabled:!model.building,
                 onSelect:{model.selectPrepared($0)},selectionLimit:model.preparationLimit,
-                leadIDs:battle.mode == .doubles ? model.preparedDoublesLeadIDs : nil, collection: model.store.state)
+                leadIDs:battle.mode == .doubles ? model.preparedDoublesLeadIDs : nil, collection: model.store.state,
+                registeredTeam: model.run?.team ?? [])
             Text("\(model.preparationOrder.count)/\(model.preparationLimit)").font(.caption.monospacedDigit())
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:3),spacing:8) {
                 ForEach(model.run?.team ?? []){p in
@@ -190,6 +193,7 @@ import SwiftUI
                             Button(BattleHeldItems.item(model.preparationItems[p.id])?.name(model.store.language) ?? l.battleNoItem){editingItem=entry}
                                 .font(.caption).accessibilityIdentifier("challenge-preparation-item-\(p.id)")
                         }.padding(7).frame(maxWidth:.infinity).background(.quaternary,in:RoundedRectangle(cornerRadius:6))
+                            .pokemonHover(p, language: model.store.language)
                     }
                 }
             }
@@ -267,6 +271,7 @@ import SwiftUI
                                 Text("\(l.level) \(entry.profile?.level ?? 0)").font(.caption.monospacedDigit()).fixedSize()
                             }.padding(5).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityIdentifier("challenge-incoming-\(entry.id)")
+                            .pokemonHover(entry, store: model.store)
                     }
                 }
                 HStack {
@@ -324,6 +329,7 @@ import SwiftUI
                         .background(selectable && model.rewardPokemonID==pokemon.id ? Color.accentColor.opacity(0.16):Color.secondary.opacity(0.07),in:RoundedRectangle(cornerRadius:8))
                         .overlay(RoundedRectangle(cornerRadius:8).stroke(selectable && model.rewardPokemonID==pokemon.id ? Color.accentColor:Color.clear,lineWidth:2))
                 }.buttonStyle(.plain).disabled(!selectable || model.building).accessibilityIdentifier("challenge-member-\(pokemon.id)")
+                    .pokemonHover(pokemon, language: model.store.language)
             }
         }
     }

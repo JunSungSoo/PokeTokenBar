@@ -13,24 +13,27 @@ fs.writeFileSync(path.join(__dirname,'../Sources/PokeTokenBar/Resources/BattleTe
 console.log('Generated BW2 roster types: '+Object.keys(types).length+' species/forms');
 
 const chart={};
-for(const attack of dex.types.names()) {
+const matchupDex = require('../BattleEngine/held-items.cjs').battleDex();
+for(const attack of matchupDex.types.names()) {
  chart[attack.toLowerCase()]={};
- for(const defense of dex.types.names()) {
-  chart[attack.toLowerCase()][defense.toLowerCase()]=dex.getImmunity(attack,[defense])?2**dex.getEffectiveness(attack,[defense]):0;
+ for(const defense of matchupDex.types.names()) {
+  chart[attack.toLowerCase()][defense.toLowerCase()]=matchupDex.getImmunity(attack,[defense])?2**matchupDex.getEffectiveness(attack,[defense]):0;
  }
 }
 fs.writeFileSync(path.join(__dirname,'../Sources/PokeTokenBar/Resources/BattleText/type-chart.json'),JSON.stringify(chart)+'\n');
 
-// Match the current species totals used by the collection, including collectible form overrides.
-const totals = {};
+// Store the six base stats once for selection previews and sorting.
+const baseStats = {};
 for (const species of Dex.species.all()) {
     if (!species.exists || species.num < 1 || species.num > 649 || species.gen > 5) continue;
-    if (species.forme && species.bst === Dex.species.get(species.baseSpecies).bst) continue;
     const suffix = species.forme ? ':' + species.forme.toLowerCase() : '';
-    totals[species.num + suffix] = species.bst;
+    const { hp, atk, def, spa, spd, spe } = species.baseStats;
+    baseStats[species.num + suffix] = {
+        hp, attack: atk, defense: def, 'special-attack': spa, 'special-defense': spd, speed: spe
+    };
 }
 for (let id = 1; id <= 649; id++) {
-    if (!totals[id]) throw Error('Missing base stat total for ' + id);
+    if (!baseStats[id]) throw Error('Missing base stats for ' + id);
 }
-fs.writeFileSync(path.join(__dirname, '../Sources/PokeTokenBar/Resources/BattleText/base-stat-totals.json'),
-    JSON.stringify(totals) + '\n');
+fs.writeFileSync(path.join(__dirname, '../Sources/PokeTokenBar/Resources/BattleText/base-stats.json'),
+    JSON.stringify(baseStats) + '\n');
