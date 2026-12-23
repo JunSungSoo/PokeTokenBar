@@ -154,6 +154,7 @@ Pi can route more than one model through a single session log. Usage is now attr
 <h3>Every Pokémon has its own profile</h3>
 Open a species in the <b>Pokédex</b> to inspect each individual: level, gender, nature, ability, IVs, calculated stats, and learned moves. Species descriptions, abilities, and moves use your selected language, with English as the fallback when PokéAPI has no translation.
 Friendship appears beside nature in the <b>Individual</b> section. It affects Return and Frustration, and reaching 255 for the first time earns that Pokémon's Trainer two Rare Candies. Search by name or Pokédex number when selecting Pokémon for items, battles, presets, trades, or Challenge. <a href="assets/screenshot-pokemon-friendship.png">Friendship in the detail view (Korean sample)</a>.
+<br>Pokémon selection lists show the most recent graduates first. You can also sort by base stat total in either direction or by recent use. <a href="assets/screenshot-pokemon-selection-sort.png">Selection menu (Korean sample)</a>
 </td>
 </tr>
 <tr>

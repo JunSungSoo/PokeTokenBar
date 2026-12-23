@@ -8,6 +8,24 @@ final class BattleTeamPreviewTests: XCTestCase {
         BattleRosterMember(BattlePokemon(id:key,speciesID:id,species:"",displayName:"",level:50,
             ability:"",nature:"hardy",gender:"",shiny:false,form:nil,ivs:[:],stats:[:],moves:[]))
     }
+    func testSortingOwnPreviewUsesIndividualHistoryWithoutReorderingRegistration() {
+        let own = [member(6, "fire"), member(25, "electric"), member(9, "water")]
+        var state = CompanionState()
+        state.dex = own.enumerated().map { index, pokemon in
+            DexEntry(id: pokemon.id, baseID: pokemon.speciesID, finalID: pokemon.speciesID,
+                     chainOrder: [pokemon.speciesID], rarity: .common,
+                     caughtAt: Date(timeIntervalSince1970: Double(index)))
+        }
+        state.recordPokemonUse(["electric"])
+        var filter = PokemonSelectionSearch()
+        XCTAssertEqual(filter.roster(own, in: state).map(\.id), ["water", "electric", "fire"])
+        filter.sort = .statsDescending
+        XCTAssertEqual(filter.roster(own, in: state).map(\.id), ["fire", "water", "electric"])
+        filter.sort = .recentlyUsed
+        XCTAssertEqual(filter.roster(own, in: state).map(\.id), ["electric", "water", "fire"])
+        XCTAssertEqual(own.map(\.id), ["fire", "electric", "water"])
+    }
+
     func testRosterMatchupsRespectDualTypesImmunityAndBW2SteelResistance() {
         let electric=member(26,"electric")
         let strong=BattleRosterMatchup.evaluate(electric,against:member(130,"gyarados"))

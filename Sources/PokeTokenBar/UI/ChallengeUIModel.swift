@@ -64,7 +64,11 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
     }
     @discardableResult func savePreparation()->Bool {
         guard canStartPrepared else{return false}
-        do{try save.prepareEncounter(order:preparationOrder,items:preparationItems);return true}
+        do {
+            try save.prepareEncounter(order: preparationOrder, items: preparationItems)
+            store.recordPokemonUse(preparationOrder)
+            return true
+        }
         catch{report(error);return false}
     }
     func beginPreparedEncounter() {
@@ -146,6 +150,7 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
             let team=try await BattleTeamBuilder.build(ids:ids,entries:candidates,mode:save.mode,language:store.language,provider:provider,heldItems:items)
             guard isOpen,selectedIDs==ids,itemLoadout.items==items,ids.allSatisfy({id in candidates.contains{$0.id==id}}) else{return}
             try session.prepareRun(team: team)
+            store.recordPokemonUse(ids)
             newSetup=false;prepare()
         } catch {report(error)}
     }
@@ -243,8 +248,19 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
     @discardableResult func purchase(_ item:ChallengeShopItem,targetID:String,moveIndex:Int?=nil)->Bool {
         guard canPurchase(item,targetID:targetID,moveIndex:moveIndex) else{return false}
         building=true;problem=false;defer{building=false}
-        do{try session.purchase(item,targetID:targetID,moveIndex:moveIndex);return true}catch{report(error);return false}
+        do {
+            let previous = run?.resources ?? []
+            try session.purchase(item, targetID: targetID, moveIndex: moveIndex)
+            recordChangedPokemon(since: previous)
+            return true
+        } catch { report(error); return false }
     }
+    private func recordChangedPokemon(since previous: [ChallengePokemonState]) {
+        guard let run else { return }
+        let changed = run.resources.filter { !previous.contains($0) }
+        if !changed.isEmpty { store.recordPokemonUse(changed.map(\.id)) }
+    }
+
     func selectReward(_ kind:ChallengeRewardKind){rewardKind=kind;rewardMove=0;configureRewardSelection()}
     func configureRewardSelection() {
         guard let run else{return}
@@ -271,6 +287,7 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
         guard canApplyReward else{return};problem=false;building=true;defer{building=false}
         do {
             let outgoing=rewardPokemonID
+            let previous = run?.resources ?? []
             switch rewardKind {
             case .points:try session.applyReward(.points)
             case .heal:try session.applyReward(.heal(outgoing))
@@ -285,6 +302,7 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
                 guard isOpen,run?.id==runID,run?.encounterIndex==index,run?.phase == .reward,replacements.contains(where:{$0.id==id}) else{return}
                 try session.applyReward(.replace(outgoing,p),eligible:candidates)
             }
+            recordChangedPokemon(since: previous)
         } catch {report(error)}
     }
     func report(_ error:Error){problem=true;AppLog.write("challenge operation failed: \(error)")}

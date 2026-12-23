@@ -750,6 +750,13 @@ struct CompanionState: Codable, Sendable {
     var challengeCashClaims:[String:Int]? = nil
     var challengeShinyClaims:[String:String]? = nil
     var friendshipBattleReceipts: Set<String>? = nil
+    var recentPokemonIDs: [String] = []
+
+    mutating func recordPokemonUse(_ ids: [String]) {
+        var owned = Set(dex.lazy.filter { !$0.isReleased }.map(\.id))
+        if let current = active?.profile?.instanceID { owned.insert(current) }
+        recentPokemonIDs = (ids + recentPokemonIDs).filter { owned.remove($0) != nil }
+    }
     // 소유한 (base,final) 쌍 — 분기 다양성용
     var collectedFinals: Set<String> = []
     var language: AppLanguage = .systemDefault   // 신규 설치 = 시스템 로케일
@@ -806,6 +813,7 @@ struct CompanionState: Codable, Sendable {
         challengeCashClaims = try? c.decodeIfPresent([String:Int].self,forKey:.challengeCashClaims)
         challengeShinyClaims = try? c.decodeIfPresent([String:String].self,forKey:.challengeShinyClaims)
         friendshipBattleReceipts = c.lenientOptional(Set<String>.self, forKey: .friendshipBattleReceipts)
+        recentPokemonIDs = c.lenient([String].self, forKey: .recentPokemonIDs, default: [])
         collectedFinals    = c.lenient(Set<String>.self, forKey: .collectedFinals, default: [])
         language           = c.lenient(AppLanguage.self, forKey: .language, default: .systemDefault)
         inventory          = c.lenient([String: Int].self, forKey: .inventory, default: [:])

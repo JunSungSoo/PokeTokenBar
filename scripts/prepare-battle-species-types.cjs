@@ -20,3 +20,17 @@ for(const attack of dex.types.names()) {
  }
 }
 fs.writeFileSync(path.join(__dirname,'../Sources/PokeTokenBar/Resources/BattleText/type-chart.json'),JSON.stringify(chart)+'\n');
+
+// Match the current species totals used by the collection, including collectible form overrides.
+const totals = {};
+for (const species of Dex.species.all()) {
+    if (!species.exists || species.num < 1 || species.num > 649 || species.gen > 5) continue;
+    if (species.forme && species.bst === Dex.species.get(species.baseSpecies).bst) continue;
+    const suffix = species.forme ? ':' + species.forme.toLowerCase() : '';
+    totals[species.num + suffix] = species.bst;
+}
+for (let id = 1; id <= 649; id++) {
+    if (!totals[id]) throw Error('Missing base stat total for ' + id);
+}
+fs.writeFileSync(path.join(__dirname, '../Sources/PokeTokenBar/Resources/BattleText/base-stat-totals.json'),
+    JSON.stringify(totals) + '\n');

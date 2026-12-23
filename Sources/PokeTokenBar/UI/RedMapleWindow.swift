@@ -36,7 +36,7 @@ final class PokemonItemWindowController: NSObject, NSWindowDelegate {
 struct PokemonItemSelectionView:View {
     let store:CompanionStore
     let kind: ItemKind
-    @State private var searchQuery = ""
+    @State private var searchFilter = PokemonSelectionSearch()
     @State private var selectedID: String?
     @State private var result: Bool?
 
@@ -56,8 +56,8 @@ struct PokemonItemSelectionView:View {
                 Spacer()
                 Text("×\(store.itemCount(kind))").monospacedDigit()
             }
-            PokemonSearchField(language: store.language, query: $searchQuery)
-            let visibleTargets = PokemonSelectionSearch.entries(targets, query: searchQuery)
+            PokemonSearchField(language: store.language, filter: $searchFilter)
+            let visibleTargets = searchFilter.entries(targets, in: store.state)
             ScrollView {
                 LazyVStack(spacing:8) {
                     if targets.isEmpty { Text(isShinyMedicine ? store.l.useNeedsPokemon : store.l.redMapleEmpty).padding() }

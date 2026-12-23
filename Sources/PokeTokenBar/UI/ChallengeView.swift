@@ -13,9 +13,9 @@ import SwiftUI
     var onShowStats:()->Void
     var onLayout:(BattleContentMeasurement)->Void
     var onState:()->Void
-    @State private var setupQuery = ""
-    @State private var rewardTargetQuery = ""
-    @State private var replacementQuery = ""
+    @State private var setupFilter = PokemonSelectionSearch()
+    @State private var rewardTargetFilter = PokemonSelectionSearch()
+    @State private var replacementFilter = PokemonSelectionSearch()
     @State private var editingItem:DexEntry?
     private var l:L {model.store.l}
     var body:some View {
@@ -91,10 +91,10 @@ import SwiftUI
         }
         .onAppear{model.synchronizeChampionAward()}
         .onChange(of:model.screen,initial:true){_,screen in
-            if screen == .setup { setupQuery = "" }
+            if screen == .setup { setupFilter = PokemonSelectionSearch() }
             if screen == .reward {
-                rewardTargetQuery = ""
-                replacementQuery = ""
+                rewardTargetFilter = PokemonSelectionSearch()
+                replacementFilter = PokemonSelectionSearch()
                 model.configureRewardSelection()
             }
             if screen == .championReward {model.configureChampionReward()}
@@ -139,8 +139,8 @@ import SwiftUI
             }
             Text(l.battleFinalOnly).font(.caption).foregroundStyle(.secondary)
             Text(l.battleDuplicateSpecies).font(.caption).foregroundStyle(.secondary)
-            PokemonSearchField(language: model.store.language, query: $setupQuery)
-            let visibleCandidates = PokemonSelectionSearch.entries(model.candidates, query: setupQuery)
+            PokemonSearchField(language: model.store.language, filter: $setupFilter)
+            let visibleCandidates = setupFilter.entries(model.candidates, in: model.store.state)
             if !model.candidates.isEmpty && visibleCandidates.isEmpty {
                 Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
             }
@@ -177,7 +177,7 @@ import SwiftUI
                 opponent:(model.preparationOpponent?.team ?? []).map(BattleRosterMember.init),
                 selected:model.preparationOrder,mode:battle.mode,language:model.store.language,enabled:!model.building,
                 onSelect:{model.selectPrepared($0)},selectionLimit:model.preparationLimit,
-                leadIDs:battle.mode == .doubles ? model.preparedDoublesLeadIDs : nil)
+                leadIDs:battle.mode == .doubles ? model.preparedDoublesLeadIDs : nil, collection: model.store.state)
             Text("\(model.preparationOrder.count)/\(model.preparationLimit)").font(.caption.monospacedDigit())
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:3),spacing:8) {
                 ForEach(model.run?.team ?? []){p in
@@ -220,7 +220,7 @@ import SwiftUI
     private var reward:some View {
         let needsTarget = model.rewardKind != .allHeal && model.rewardKind != .buff && model.rewardKind != .points
         let visibleReplacements = model.rewardKind == .replace
-            ? PokemonSelectionSearch.entries(model.replacements, query: replacementQuery)
+            ? replacementFilter.entries(model.replacements, in: model.store.state)
             : []
         return VStack(alignment:.leading,spacing:16) {
             opponent
@@ -254,7 +254,7 @@ import SwiftUI
                 }
                 if model.rewardKind == .replace {
                     Text(l.challengeIncoming).font(.headline)
-                    PokemonSearchField(language: model.store.language, query: $replacementQuery)
+                    PokemonSearchField(language: model.store.language, filter: $replacementFilter)
                     if !model.replacements.isEmpty && visibleReplacements.isEmpty {
                         Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
                     }
@@ -298,14 +298,14 @@ import SwiftUI
         }
     }
     private var visibleRewardTeam: [BattlePokemon] {
-        PokemonSelectionSearch.roster(model.run?.team ?? [], query: rewardTargetQuery, speciesID: \.speciesID)
+        rewardTargetFilter.roster(model.run?.team ?? [], in: model.store.state)
     }
 
     @ViewBuilder private func roster(selectable:Bool)->some View {
         let team = model.run?.team ?? []
         let visibleTeam = selectable ? visibleRewardTeam : team
         if selectable {
-            PokemonSearchField(language: model.store.language, query: $rewardTargetQuery)
+            PokemonSearchField(language: model.store.language, filter: $rewardTargetFilter)
             if !team.isEmpty && visibleTeam.isEmpty {
                 Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
             }

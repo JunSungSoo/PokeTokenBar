@@ -6,7 +6,7 @@ struct BattleRosterPresetEditor: View {
     let mode: BattleMode
     @Environment(\.dismiss) private var dismiss
     @AppStorage(BattleRosterPresets.storageKey) private var saved = Data()
-    @State private var searchQuery = ""
+    @State private var searchFilter = PokemonSelectionSearch()
     @State private var slot = 1
     @State private var ids: [String] = []
     @State private var itemOverrides: [String: String] = [:]
@@ -39,8 +39,8 @@ struct BattleRosterPresetEditor: View {
                 Spacer()
                 Text("\(ids.count)/\(mode.teamSize)").monospacedDigit()
             }
-            PokemonSearchField(language: store.language, query: $searchQuery)
-            let visibleCandidates = PokemonSelectionSearch.entries(candidates, query: searchQuery)
+            PokemonSearchField(language: store.language, filter: $searchFilter)
+            let visibleCandidates = searchFilter.entries(candidates, in: store.state)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     if !candidates.isEmpty && visibleCandidates.isEmpty {
@@ -71,6 +71,7 @@ struct BattleRosterPresetEditor: View {
                     var presets = BattleRosterPresets(data: saved)
                     if let data = try? presets.save(ids, mode: mode, slot: slot, candidates: candidates, items: loadout.items) {
                         saved = data
+                        store.recordPokemonUse(ids)
                         dismiss()
                     }
                 }.buttonStyle(.borderedProminent)

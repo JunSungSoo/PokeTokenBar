@@ -97,7 +97,8 @@ final class SaveTransferTests: XCTestCase {
     // MARK: 봉투
 
     func testRoundTripPreservesProgress() throws {
-        let original = oldMacState(today: "2026-08-03")
+        var original = oldMacState(today: "2026-08-03")
+        original.recordPokemonUse([original.dex[0].id])
         let data = try SaveTransfer.encode(state: original, appVersion: "2.5.0",
                                            deviceName: "Old Mac", now: transferNow)
         let envelope = try SaveTransfer.decode(data)
@@ -108,6 +109,7 @@ final class SaveTransferTests: XCTestCase {
         XCTAssertEqual(envelope.state.spentTokens, original.spentTokens)
         XCTAssertEqual(envelope.state.inventory, original.inventory)
         XCTAssertEqual(envelope.state.dex.count, 1)
+        XCTAssertEqual(envelope.state.recentPokemonIDs, [original.dex[0].id])
         XCTAssertEqual(envelope.state.collectedFinals, original.collectedFinals)
         XCTAssertEqual(envelope.state.representativeSpeciesID, 2, "대표 포켓몬 선택도 세이브와 함께 이동")
     }
@@ -556,7 +558,7 @@ final class SaveTransferTests: XCTestCase {
         let progress: Set<String> = ["usedSinceInstall", "spentTokens", "eggUsage", "eggTier",
                                      "pendingHatchID", "pendingForm", "eggPrayers", "active",
                                      "representativeSpeciesID", "representativeForm", "secondFloatingPet",
-                                     "thirdFloatingPet", "dex",
+                                     "thirdFloatingPet", "dex", "recentPokemonIDs", "friendshipBattleReceipts",
                                      "collectedFinals", "inventory", "safariSession",
                                      "notifiedDexCompletions", "dexCompletionsSeeded", "challengeShinyClaims"]
         let deviceLedger: Set<String> = ["installBaselineSet", "claimedTodayTokensByProvider", "lastDate"]

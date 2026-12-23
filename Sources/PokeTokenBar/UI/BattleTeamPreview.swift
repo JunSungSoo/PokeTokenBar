@@ -12,17 +12,18 @@ struct BattleTeamPreview: View {
     let onSelect: (String) -> Void
     var selectionLimit:Int? = nil
     var leadIDs: Set<String>? = nil
-    @State private var searchQuery = ""
+    var collection = CompanionState()
+    @State private var searchFilter = PokemonSelectionSearch()
     private var l: L { L(language) }
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text(l.battleOwnRoster).font(.caption.bold())
                 Spacer()
-                PokemonSearchField(language: language, query: $searchQuery)
+                PokemonSearchField(language: language, filter: $searchFilter, compact: true)
                     .frame(maxWidth: 180)
             }
-            let visibleOwn = PokemonSelectionSearch.roster(own, query: searchQuery, speciesID: \.speciesID)
+            let visibleOwn = searchFilter.roster(own, in: collection)
             if !own.isEmpty && visibleOwn.isEmpty {
                 Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
             }

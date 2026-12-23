@@ -228,6 +228,7 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
         XCTAssertTrue(m.preparationOrder.isEmpty);XCTAssertFalse(m.canStartPrepared)
         m.beginPreparedEncounter();XCTAssertNil(m.session.frame)
         m.selectPrepared("owned-5");m.selectPrepared("owned-0");m.selectPrepared("owned-5")
+        XCTAssertEqual(m.store.state.recentPokemonIDs, frozen.map(\.id))
         XCTAssertEqual(m.preparationOrder,["owned-0"],"Clicking a selected card removes it and renumbers the rest")
         m.selectPrepared("owned-0")
         for id in ["owned-5","owned-0","owned-1","owned-2","owned-3","owned-4"]{m.selectPrepared(id)}
@@ -236,6 +237,7 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
         XCTAssertFalse(m.applyPreparedItem("leftovers",to:"owned-0"))
         XCTAssertFalse(m.applyPreparedItem("charizarditex",to:"owned-5"))
         XCTAssertTrue(m.savePreparation())
+        XCTAssertEqual(m.store.state.recentPokemonIDs, m.preparationOrder)
         m.close();m.isOpen=true;m.resume()
         XCTAssertEqual(m.screen,.preparation)
         XCTAssertTrue(m.preparationOrder.isEmpty,"Every preparation uses explicit click order")
@@ -548,6 +550,22 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
         m.next();beginPrepared(m);_ = try await wait(m);XCTAssertEqual(m.run?.encounterIndex,1)
         XCTAssertEqual(m.shopBalance,70,"Skipping further purchases must not block Next")
     }
+    func testTeamItemOnlyMovesHealedIndividualsToMostRecent() throws {
+        let model = try fixture()
+        defer { model.close() }
+        let team = ChallengeRunTests().team("owned-")
+        try model.save.start(team: team, catalogVersion: model.session.catalog.version, encounterCount: 2)
+        try model.save.beginEncounter(opponent: team, seed: [1, 2, 3, 4], policyRevision: "test")
+        var resources = try XCTUnwrap(model.run?.resources)
+        resources[5].hp -= 1
+        try model.save.accept(resources: resources, decision: nil, winner: 0)
+        XCTAssertTrue(model.purchase(.teamHeal50, targetID: ""))
+        XCTAssertEqual(model.store.state.recentPokemonIDs, ["owned-5"])
+        model.store.recordPokemonUse(["owned-3"])
+        XCTAssertFalse(model.purchase(.teamHeal50, targetID: ""))
+        XCTAssertEqual(model.store.state.recentPokemonIDs, ["owned-3", "owned-5"])
+    }
+
     func testSevenProductShopRendersWithoutRevivalItemsAndHPRewardAllowsFainted()async throws {
         let m=try fixture();defer{m.close()}
         let team=ChallengeRunTests().team()

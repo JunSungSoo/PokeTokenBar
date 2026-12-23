@@ -5,7 +5,7 @@ struct BattleLobbyView: View {
     let store: CompanionStore
     let battle: BattleCoordinator
     var tradeActive = false
-    @State private var registrationQuery = ""
+    @State private var registrationFilter = PokemonSelectionSearch()
     @State private var selectedIDs: [String] = []
     @State private var itemLoadout=BattleItemLoadout()
     @State private var itemOverrides:[String:String]=[:]
@@ -188,8 +188,8 @@ struct BattleLobbyView: View {
             selectedRoster
             Text(l.battleFinalOnly).font(.caption).foregroundStyle(.secondary)
             Text(l.battleDuplicateSpecies).font(.caption).foregroundStyle(.secondary)
-            PokemonSearchField(language: store.language, query: $registrationQuery)
-            let visibleEntries = PokemonSelectionSearch.entries(entries, query: registrationQuery)
+            PokemonSearchField(language: store.language, filter: $registrationFilter)
+            let visibleEntries = registrationFilter.entries(entries, in: store.state)
             if !entries.isEmpty && visibleEntries.isEmpty {
                 Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
             }
@@ -221,7 +221,7 @@ struct BattleLobbyView: View {
                 enabled: battle.canSelectLineup && !battle.localReady, onSelect: { id in
                     if lineupIDs.contains(id) { lineupIDs.removeAll { $0 == id } }
                     else if lineupIDs.count < battle.mode.battleSize { lineupIDs.append(id) }
-                })
+                }, collection: store.state)
             if battle.canSelectLineup {
                 Text(l.battleLineupHint(battle.mode)).font(.caption).foregroundStyle(.secondary)
                 Text(l.battleSelectionOrder).font(.caption).foregroundStyle(.secondary)
@@ -247,7 +247,7 @@ struct BattleLobbyView: View {
         itemLoadout.restore(roster:ids.compactMap{id in entries.first{$0.id==id}},remembered:remembered,
             overrides:battle.registeredTeam.isEmpty ? itemOverrides:[:],useCollectionDefaults:battle.registeredTeam.isEmpty)
     }
-    private func resetSelection() { registrationQuery = ""; selectedIDs = []; lineupIDs = []; selectingLineup = false;itemLoadout=BattleItemLoadout();itemOverrides=[:];editingItem=nil }
+    private func resetSelection() { registrationFilter = PokemonSelectionSearch(); selectedIDs = []; lineupIDs = []; selectingLineup = false;itemLoadout=BattleItemLoadout();itemOverrides=[:];editingItem=nil }
     private var history: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {

@@ -38,7 +38,7 @@ import SwiftUI
     let model:ChallengeUIModel
     let item:ChallengeShopItem
     let onClose:()->Void
-    @State private var searchQuery = ""
+    @State private var searchFilter = PokemonSelectionSearch()
     @State private var targetID=""
     @State private var moveIndex:Int?
     private var l:L {model.store.l}
@@ -49,9 +49,9 @@ import SwiftUI
             if model.problem{Text(l.challengeProblem).font(.caption).foregroundStyle(.red)}
             Text(item.teamWide ? l.challengeShopName(item):l.challengeShopTarget).font(.headline)
             let team = model.run?.team ?? []
-            let visibleTeam = item.teamWide ? team : PokemonSelectionSearch.roster(team, query: searchQuery, speciesID: \.speciesID)
+            let visibleTeam = item.teamWide ? team : searchFilter.roster(team, in: model.store.state)
             if !item.teamWide {
-                PokemonSearchField(language: model.store.language, query: $searchQuery)
+                PokemonSearchField(language: model.store.language, filter: $searchFilter)
                 if !team.isEmpty && visibleTeam.isEmpty {
                     Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
                 }

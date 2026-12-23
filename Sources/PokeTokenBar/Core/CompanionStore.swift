@@ -303,11 +303,19 @@ final class CompanionStore {
         }
     }
 
+    func recordPokemonUse(_ ids: [String]) {
+        var next = state
+        next.recordPokemonUse(ids)
+        if next.recentPokemonIDs != state.recentPokemonIDs { _ = persistState(next) }
+    }
+
     func recordFriendshipBattle(_ event: FriendshipBattleEvent, match: String, lineup: [String]) -> Bool {
         if state.friendshipBattleReceipts?.contains(event.receipt(for: match)) == true { return true }
         flushFloatingFriendshipTime()
         var next = state
-        return !next.recordFriendshipBattle(event, match: match, lineup: lineup) || persistState(next)
+        guard next.recordFriendshipBattle(event, match: match, lineup: lineup) else { return true }
+        if event == .lineup { next.recordPokemonUse(lineup) }
+        return persistState(next)
     }
 
     func battleFriendshipRatings() -> [String: Int] {
@@ -1379,6 +1387,7 @@ final class CompanionStore {
         let xp = consumed * RareCandy.xp
         state.inventory[ItemKind.rareCandy.rawValue] = rareCandyCount - consumed
         state.active?.profile?.adjustFriendship(by: -15 * consumed)
+        if let id = state.active?.profile?.instanceID { state.recordPokemonUse([id]) }
         let beforeStage = state.active?.stageIndex ?? 0
         // 진화 안 될 때(부분 진행)도 즉시 "+XP" 피드백 — CompanionHeader 가 연출과 별개로 표시.
         candyFeedbackAmount = xp
@@ -1407,6 +1416,7 @@ final class CompanionStore {
         state.active!.nature = new
         state.active?.profile?.adjustFriendship(by: -15)
         state.inventory[ItemKind.mint.rawValue] = itemCount(.mint) - 1
+        if let id = state.active?.profile?.instanceID { state.recordPokemonUse([id]) }
         mintFeedbackNature = new
         mintFeedbackSeq += 1
         save()
@@ -1429,10 +1439,11 @@ final class CompanionStore {
             defense:Int(rng.next()%32),specialAttack:Int(rng.next()%32),
             specialDefense:Int(rng.next()%32),speed:Int(rng.next()%32))
         profile.adjustFriendship(by: -15)
-        state.dex[index].profile=profile
-        state.inventory[ItemKind.redMaple.rawValue]=itemCount(.redMaple)-1
-        save()
-        return true
+        var next = state
+        next.dex[index].profile = profile
+        next.inventory[ItemKind.redMaple.rawValue] = itemCount(.redMaple) - 1
+        next.recordPokemonUse([entryID])
+        return persistState(next)
     }
 
     var shinyMedicineGraduationCount: Int { state.dex.lazy.filter { !$0.isReleased }.count }
@@ -1454,6 +1465,7 @@ final class CompanionStore {
         next.dex[index].isShiny = true
         next.dex[index].profile?.adjustFriendship(by: -15)
         next.inventory[ItemKind.shinyMedicine.rawValue] = count - 1
+        next.recordPokemonUse([entryID])
         return commitShinyMedicine(next)
     }
 
@@ -2785,6 +2797,7 @@ final class CompanionStore {
               championShinyTargets.contains(where:{$0.id==entryID}) else{throw ChallengeFailure.invalidReward}
         var next=state
         next.dex[index].isShiny=true
+        next.recordPokemonUse([entryID])
         var claims=next.challengeShinyClaims ?? [:];claims[runID]=entryID;next.challengeShinyClaims=claims
         try JSONEncoder().encode(next).write(to:fileURL,options:.atomic)
         state=next;refreshRepresentativeSubject()

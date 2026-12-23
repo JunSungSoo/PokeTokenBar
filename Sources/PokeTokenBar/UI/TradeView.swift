@@ -46,7 +46,7 @@ struct TradeView: View {
     private static let discoveryTimeoutNanoseconds: UInt64 = 10_000_000_000
 
     @State private var phase: Phase = .idle
-    @State private var offerQuery = ""
+    @State private var offerFilter = PokemonSelectionSearch()
     @State private var multipeerTransport: MultipeerTradeTransport?
     @State private var manualTransport: ManualTradeTransport?
     @State private var session: TradeSession?
@@ -197,23 +197,15 @@ struct TradeView: View {
     private var offerPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(l.tradeSelectOffer).font(.caption).foregroundStyle(.secondary)
-            PokemonSearchField(language: store.language, query: $offerQuery)
-            let active = store.state.active
-            let matcher = CompanionStore.DexSearchMatcher(offerQuery)
-            let visibleActive = active.flatMap { current in
-                matcher?.matchesPokemon(speciesID: current.currentID) == false ? nil : current
-            }
-            let visibleEntries = PokemonSelectionSearch.entries(store.tradeOfferableDexEntries, query: offerQuery)
+            PokemonSearchField(language: store.language, filter: $offerFilter)
+            let offers = offerFilter.tradeOffers(in: store)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let visibleActive {
-                        offerRow(item: .activeMon(visibleActive), badge: l.dexRaising)
-                    }
-                    if matcher != nil && visibleActive == nil && visibleEntries.isEmpty {
+                    if CompanionStore.DexSearchMatcher(offerFilter.query) != nil && offers.isEmpty {
                         Text(l.noSearchResults).font(.caption).foregroundStyle(.secondary)
                     }
-                    ForEach(visibleEntries) { entry in
-                        offerRow(item: .dexEntry(entry), badge: nil)
+                    ForEach(offers) { item in
+                        offerRow(item: item, badge: item.isActiveMon ? l.dexRaising : nil)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -519,7 +511,7 @@ struct TradeView: View {
     }
 
     private func resetToIdle() {
-        offerQuery = ""
+        offerFilter = PokemonSelectionSearch()
         teardownConnection()
         discoveredPeers = []
         connectedPeer = nil

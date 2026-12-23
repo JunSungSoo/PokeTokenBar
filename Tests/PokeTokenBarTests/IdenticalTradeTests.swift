@@ -115,6 +115,24 @@ final class IdenticalTradeTests: XCTestCase {
 
     // MARK: Offer eligibility
 
+    func testSortIncludesTheActiveTradeOfferAndKeepsItsIdentity() throws {
+        var state = CompanionState()
+        state.dex = [entry(id: "graduate")]
+        state.active = MonState(baseID: 25, pathIDs: [25], stageIndex: 0, usedAtStage: 0,
+                                rarity: .common, totalForms: 2)
+        state.active?.profile = sharedProfile(instanceID: "raising")
+        let store = try fixture(state: state)
+        var filter = PokemonSelectionSearch()
+        XCTAssertEqual(filter.tradeOffers(in: store).map(\.id), ["graduate", "raising"])
+        filter.sort = .statsAscending
+        XCTAssertEqual(filter.tradeOffers(in: store).map(\.id), ["raising", "graduate"])
+        store.recordPokemonUse(["raising"])
+        filter.sort = .recentlyUsed
+        XCTAssertTrue(try XCTUnwrap(filter.tradeOffers(in: store).first).isActiveMon)
+        filter.query = "#25"
+        XCTAssertEqual(filter.tradeOffers(in: store).map(\.id), ["raising"])
+    }
+
     /// A released entry is the record of a mon we let go, so it must not appear among the things
     /// we can offer — while still staying in the dex so its species page survives.
     func testReleasedEntriesAreNotOfferable() throws {
