@@ -240,8 +240,8 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
         guard !buffs.isEmpty else{return nil}
         return buffs.map{store.l.challengeBuffRemaining($0.kind,$0.remaining)}.joined(separator:" · ")
     }
-    func shopPrice(_ item:ChallengeShopItem)->Int {run?.shopPrice(item) ?? item.price}
-    var shopBalance:Int {run?.pointBalance ?? 0}
+    func shopPrice(_ item:ChallengeShopItem)->Double {run?.shopPrice(item) ?? Double(item.price)}
+    var shopBalance:Double {run?.pointBalance ?? 0}
     func canPurchase(_ item:ChallengeShopItem,targetID:String,moveIndex:Int?=nil)->Bool {
         !building && screen == .reward && !session.presentation.pending && run?.canPurchase(item,targetID:targetID,moveIndex:moveIndex)==true
     }
@@ -266,7 +266,7 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
         guard let run else{return}
         if !rewardOptions.contains(rewardKind){rewardKind=rewardOptions.first ?? .heal}
         if !run.team.contains(where:{$0.id==rewardPokemonID}){rewardPokemonID=run.team[0].id}
-        if rewardKind == .heal,let first=run.resources.first(where:{r in r.hp < (run.team.first{$0.id==r.id}?.stats["hp"] ?? 0)}) {rewardPokemonID=first.id}
+        if rewardKind == .heal,let first=run.resources.first(where:run.needsFullRecovery(for:)) {rewardPokemonID=first.id}
         if rewardKind == .pp,let first=run.resources.first(where:{$0.moves.contains{$0.pp<$0.maxPP}}) {rewardPokemonID=first.id;rewardMove=first.moves.firstIndex(where:{$0.pp<$0.maxPP}) ?? 0}
         if !replacements.contains(where:{$0.id==incomingID}){incomingID=replacements.first?.id ?? ""}
     }
@@ -275,7 +275,7 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
         if rewardKind == .points { return true }
         guard let r=run.resources.first(where:{$0.id==rewardPokemonID}) else{return false}
         switch rewardKind {
-        case .heal:return r.hp < (run.team.first{$0.id==r.id}?.stats["hp"] ?? 0)
+        case .heal:return run.needsFullRecovery(for:r)
         case .pp:return (run.enhancedReward ? r.moves.contains{$0.pp<$0.maxPP}:(r.moves.indices.contains(rewardMove) && r.moves[rewardMove].pp<r.moves[rewardMove].maxPP))
         case .replace:return replacements.contains{$0.id==incomingID}
         case .allHeal:return run.needsFullRecovery

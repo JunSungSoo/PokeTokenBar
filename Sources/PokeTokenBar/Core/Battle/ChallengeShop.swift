@@ -1,11 +1,11 @@
 import Foundation
 
 enum ChallengeShopItem:String,Codable,CaseIterable,Identifiable,Sendable {
-    case fullRecovery,ppRecovery,heal20,heal40,statusCure,revive,maxRevive,ppMoveRecovery
+    case fullRecovery,ppRecovery,heal20,heal40,heal50,statusCure,revive,maxRevive,ppMoveRecovery
     // Keep the released save key while upgrading the effect to 50%.
     case teamHeal50 = "teamHeal30"
     // Retired cases decode existing saves only; never offer or apply them.
-    static let allCases:[Self]=[.fullRecovery,.ppRecovery,.heal20,.heal40,.statusCure,.teamHeal50,.ppMoveRecovery]
+    static let allCases:[Self]=[.fullRecovery,.ppRecovery,.heal20,.heal40,.heal50,.statusCure,.teamHeal50,.ppMoveRecovery]
     var available:Bool {Self.allCases.contains(self)}
     var id:String {rawValue}
     var teamWide:Bool {self == .teamHeal50 || self == .fullRecovery}
@@ -16,6 +16,7 @@ enum ChallengeShopItem:String,Codable,CaseIterable,Identifiable,Sendable {
         case .teamHeal50:50
         case .heal20,.ppMoveRecovery,.statusCure:10
         case .heal40:20
+        case .heal50:25
         case .revive:30
         case .maxRevive:70
         }
@@ -27,7 +28,7 @@ enum ChallengeShopItem:String,Codable,CaseIterable,Identifiable,Sendable {
         case .ppMoveRecovery:
             guard let moveIndex else{return state.moves.contains{$0.pp<$0.maxPP}}
             return state.moves.indices.contains(moveIndex) && state.moves[moveIndex].pp<state.moves[moveIndex].maxPP
-        case .heal20,.heal40,.teamHeal50:return state.hp<maxHP
+        case .heal20,.heal40,.heal50,.teamHeal50:return state.hp<maxHP
         case .statusCure:return state.hp>0 && !state.status.isEmpty
         case .revive,.maxRevive:return false
         }
@@ -42,7 +43,7 @@ enum ChallengeShopItem:String,Codable,CaseIterable,Identifiable,Sendable {
             guard let moveIndex else{return}
             state.moves[moveIndex].pp=state.moves[moveIndex].maxPP
         case .ppRecovery,.statusCure:break
-        case .heal20,.heal40,.teamHeal50:
+        case .heal20,.heal40,.heal50,.teamHeal50:
             let fraction=self == .heal20 ? 0.2:self == .heal40 ? 0.4:0.5
             state.hp=min(maxHP,state.hp+max(1,Int(Double(maxHP)*fraction)))
         }
@@ -56,13 +57,16 @@ enum ChallengeShopItem:String,Codable,CaseIterable,Identifiable,Sendable {
 }
 
 extension ChallengeRun {
-    static let startingPoints = 100
-    static let rewardPoints = 50
+    static let startingPoints: Double = 100
+    static let shopPriceIncrease = 2.5
+    static let rewardPoints: Double = 50
     static func legacyVictoryPoints(_ count: Int) -> Int {
         (0..<count).reduce(0) { total, encounter in total + 100 + 20 * (encounter / 3) }
     }
-    func shopPrice(_ item:ChallengeShopItem)->Int {item.price+5*(shopPurchaseCounts?[item.rawValue] ?? 0)}
-    var pointBalance:Int {challengePoints ?? 0}
+    func shopPrice(_ item: ChallengeShopItem) -> Double {
+        Double(item.price) + Self.shopPriceIncrease * Double(shopPurchaseCounts?[item.rawValue] ?? 0)
+    }
+    var pointBalance: Double { challengePoints ?? 0 }
     var completedVictories:Int {
         switch phase {
         case .cleared:encounterCount

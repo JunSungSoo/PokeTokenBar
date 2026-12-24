@@ -38,7 +38,7 @@ import XCTest
         XCTAssertEqual(save.run?.resources[0].hp,500);XCTAssertEqual(save.run?.resources[0].status,"")
         XCTAssertTrue(save.run!.resources[0].moves.allSatisfy{$0.pp==$0.maxPP})
         XCTAssertTrue(save.run!.resources.allSatisfy{$0.hp==500 && $0.status.isEmpty && $0.moves.allSatisfy{$0.pp==$0.maxPP}})
-        XCTAssertEqual(save.run?.shopPrice(.fullRecovery),105)
+        XCTAssertEqual(save.run?.shopPrice(.fullRecovery),102.5)
         XCTAssertThrowsError(try save.advance())
         XCTAssertEqual(ChallengeRunStore(url:save.url).run?.resources,save.run?.resources)
         try save.apply(.buff(.attack));try save.advance()
@@ -49,14 +49,14 @@ import XCTest
         for expectedHP in [101,201]{try save.purchase(.heal20,targetID:"a1");XCTAssertEqual(save.run?.resources[1].hp,expectedHP)}
         try save.purchase(.heal40,targetID:"a1");XCTAssertEqual(save.run?.resources[1].hp,401)
         try save.purchase(.heal20,targetID:"a1");XCTAssertEqual(save.run?.resources[1].hp,500)
-        XCTAssertEqual(save.run?.pointBalance,105);XCTAssertEqual(save.run?.resources[1].status,"psn")
+        XCTAssertEqual(save.run?.pointBalance,112.5);XCTAssertEqual(save.run?.resources[1].status,"psn")
         XCTAssertThrowsError(try save.purchase(.heal20,targetID:"a1"))
         try save.purchase(.ppRecovery,targetID:"a1")
         try save.purchase(.heal40,targetID:"a3");XCTAssertEqual(save.run?.resources[3].hp,201)
         try save.purchase(.heal20,targetID:"a3");XCTAssertEqual(save.run?.resources[3].hp,301)
-        XCTAssertEqual(save.run?.pointBalance,20)
-        XCTAssertEqual(save.run?.shopPrice(.heal20),30)
-        XCTAssertThrowsError(try save.purchase(.heal20,targetID:"a3"))
+        XCTAssertEqual(save.run?.pointBalance,40)
+        XCTAssertEqual(save.run?.shopPrice(.heal20),20)
+        XCTAssertThrowsError(try save.purchase(.teamHeal50,targetID:""),"The remaining 40 points cannot buy a 50-point team heal")
         XCTAssertThrowsError(try save.purchase(.heal20,targetID:"not-in-team"))
     }
     func testLegacyPointsMigrateFromCompletedWinsOnceAndDoNotRefundSpending()throws {
@@ -92,7 +92,7 @@ import XCTest
         }
     }
     func testEveryProductIsLocalizedAndFullRecoveryCuresSleep() {
-        XCTAssertEqual(ChallengeShopItem.allCases.map(\.price),[100,30,10,20,10,50,10])
+        XCTAssertEqual(ChallengeShopItem.allCases.map(\.price),[100,30,10,20,25,10,50,10])
         for language in AppLanguage.allCases{for item in ChallengeShopItem.allCases{
             XCTAssertFalse(L(language).challengeShopName(item).isEmpty);XCTAssertFalse(L(language).challengeShopDescription(item).isEmpty)
         }}
@@ -108,7 +108,7 @@ import XCTest
     }
     func testHPRecoveryRevivesAndCuresOnlyRevivedMembersWhilePPDoesNotRevive()throws {
         let fainted=ChallengePokemonState(id:"a",hp:0,status:"slp",item:"",sleepStart:3,sleepRemaining:2,moves:[.init(id:"tackle",pp:0,maxPP:35)])
-        for (item,hp) in [(ChallengeShopItem.fullRecovery,501),(.heal20,100),(.heal40,200),(.teamHeal50,250)] {
+        for (item,hp) in [(ChallengeShopItem.fullRecovery,501),(.heal20,100),(.heal40,200),(.heal50,250),(.teamHeal50,250)] {
             var state=fainted;XCTAssertTrue(item.needed(state,maxHP:501))
             item.apply(to:&state,maxHP:501);XCTAssertEqual(state.hp,hp)
             XCTAssertEqual(state.status,"");XCTAssertNil(state.sleepStart);XCTAssertNil(state.sleepRemaining)
@@ -127,7 +127,7 @@ import XCTest
         }
         let save=try ready();try save.apply(.pp("a0",0))
         XCTAssertEqual(save.run?.resources[0].hp,0);XCTAssertEqual(save.run?.resources[0].moves[0].pp,3)
-        let heal=try ready();try heal.apply(.heal("a0"));XCTAssertEqual(heal.run?.resources[0].hp,175)
+        let heal=try ready();try heal.apply(.heal("a0"));XCTAssertEqual(heal.run?.resources[0].hp,500)
     }
     func testStatusCureAndTeamHealingIncludeRevivalWithoutClearingLivingStatus()throws {
         let save=try ready(wins:3)
@@ -157,7 +157,7 @@ import XCTest
         XCTAssertFalse(loaded.run!.canPurchase(.maxRevive,targetID:"a0"))
         XCTAssertEqual(ChallengeRunStore(url:save.url).run?.shopOffers,loaded.run?.shopOffers)
     }
-    func testAllSevenProductsPersistAcrossPurchasesRewardsAndNextVictory()throws {
+    func testAllShopProductsPersistAcrossPurchasesRewardsAndNextVictory()throws {
         let helper=ChallengeRunTests(),save=try ready(wins:3)
         XCTAssertEqual(save.run?.shopOffers,ChallengeShopItem.allCases)
         XCTAssertEqual(ChallengeRunStore(url:save.url).run?.shopOffers,ChallengeShopItem.allCases)
@@ -166,10 +166,10 @@ import XCTest
             XCTAssertTrue(save.run!.canPurchase(item,targetID:target,moveIndex:item == .ppMoveRecovery ? 0:nil),item.rawValue)
         }
         try save.purchase(.heal20,targetID:"a0")
-        XCTAssertEqual(save.run?.shopPrice(.heal20),15)
+        XCTAssertEqual(save.run?.shopPrice(.heal20),12.5)
         try save.apply(.buff(.attack));try save.advance();try helper.victory(save)
         XCTAssertEqual(save.run?.shopOffers,ChallengeShopItem.allCases)
-        XCTAssertEqual(save.run?.shopPrice(.heal20),15)
+        XCTAssertEqual(save.run?.shopPrice(.heal20),12.5)
         XCTAssertEqual(ChallengeRunStore(url:save.url).run?.shopOffers,ChallengeShopItem.allCases)
     }
     func testExistingFourOffersExpandWithoutChangingMoneyPricesOrResources()throws {
@@ -188,6 +188,33 @@ import XCTest
         _ = ChallengeRunStore(url:save.url)
         XCTAssertEqual(try Data(contentsOf:save.url),bytes,"Already-expanded stock is not rewritten")
     }
+    func testSevenProductSaveAddsIndividualHealAndPersistsHalfPointSpending() throws {
+        let save = try ready()
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: save.url)) as? [String: Any])
+        json["shopOffers"] = ["fullRecovery", "ppRecovery", "heal20", "heal40", "statusCure", "teamHeal30", "ppMoveRecovery"]
+        json["shopPurchaseCounts"] = ["heal40": 1]
+        try JSONSerialization.data(withJSONObject: json).write(to: save.url)
+        let migrated = ChallengeRunStore(url: save.url)
+        XCTAssertEqual(migrated.run?.shopOffers, ChallengeShopItem.allCases)
+        XCTAssertEqual(migrated.run?.shopPrice(.heal40), 22.5)
+        XCTAssertEqual(migrated.run?.shopPrice(.heal50), 25)
+        let previous = try XCTUnwrap(migrated.run?.resources)
+        try migrated.purchase(.heal50, targetID: "a0")
+        XCTAssertEqual(migrated.run?.resources[0].hp, 250)
+        XCTAssertEqual(Array(try XCTUnwrap(migrated.run?.resources).dropFirst()), Array(previous.dropFirst()))
+        XCTAssertEqual(migrated.run?.shopPrice(.heal50), 27.5)
+        try migrated.purchase(.heal50, targetID: "a1")
+        XCTAssertEqual(migrated.run?.resources[1].hp, 251)
+        XCTAssertEqual(migrated.run?.resources[1].status, "psn")
+        XCTAssertEqual(migrated.run?.resources[1].moves, previous[1].moves)
+        let reopened = ChallengeRunStore(url: save.url)
+        XCTAssertEqual(reopened.run?.pointBalance, 47.5)
+        XCTAssertEqual(reopened.run?.shopPrice(.heal50), 30)
+        XCTAssertEqual(reopened.run?.shopPrice(.teamHeal50), 50)
+        XCTAssertEqual(L(.ko).challengePoints(47.5), "47.5포인트")
+        XCTAssertTrue(L(.en).challengeShopBuy(27.5).contains("27.5 points"))
+    }
+
     func testLegacyStockMigratesOnceAndMalformedStockIsPreserved()throws {
         let save=try ready()
         var json=try XCTUnwrap(JSONSerialization.jsonObject(with:Data(contentsOf:save.url)) as? [String:Any])
@@ -206,6 +233,18 @@ import XCTest
         }
     }
 
+    func testInvalidQuarterPointBalanceIsPreservedWithoutLoading() throws {
+        let save = try ready()
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: save.url)) as? [String: Any])
+        json["challengePoints"] = 47.25
+        let bytes = try JSONSerialization.data(withJSONObject: json)
+        try bytes.write(to: save.url)
+        let reopened = ChallengeRunStore(url: save.url)
+        XCTAssertNil(reopened.run)
+        XCTAssertFalse(reopened.canWrite)
+        XCTAssertEqual(try Data(contentsOf: save.url), bytes)
+    }
+
     func testSelectedMovePPRecoveryOnlyChangesChosenSlotAndCountsPurchasesPerProduct()throws {
         let save=try ready(wins:3)
         let before=save.run!.resources
@@ -218,17 +257,17 @@ import XCTest
         XCTAssertEqual(save.run?.resources[0].hp,0)
         XCTAssertEqual(save.run?.resources[0].moves.map(\.pp),[0,10])
         XCTAssertEqual(save.run?.resources[1],before[1])
-        XCTAssertEqual(save.run?.pointBalance,90);XCTAssertEqual(save.run?.shopPrice(.ppMoveRecovery),15)
+        XCTAssertEqual(save.run?.pointBalance,90);XCTAssertEqual(save.run?.shopPrice(.ppMoveRecovery),12.5)
         XCTAssertEqual(save.run?.shopPrice(.ppRecovery),30);XCTAssertEqual(save.run?.shopPrice(.heal20),10)
         XCTAssertThrowsError(try save.purchase(.ppMoveRecovery,targetID:"a0",moveIndex:1))
         try save.purchase(.ppMoveRecovery,targetID:"a0",moveIndex:0)
-        XCTAssertEqual(save.run?.pointBalance,75);XCTAssertEqual(save.run?.shopPrice(.ppMoveRecovery),20)
+        XCTAssertEqual(save.run?.pointBalance,77.5);XCTAssertEqual(save.run?.shopPrice(.ppMoveRecovery),15)
         let loaded=ChallengeRunStore(url:save.url)
-        XCTAssertEqual(loaded.run?.shopPrice(.ppMoveRecovery),20)
+        XCTAssertEqual(loaded.run?.shopPrice(.ppMoveRecovery),15)
         try save.apply(.buff(.attack));try save.advance()
         try save.beginEncounter(opponent:ChallengeRunTests().team("b"),seed:[1,2,3,4],policyRevision:"test")
         try save.accept(resources:save.run!.resources,decision:nil,winner:0)
-        XCTAssertEqual(save.run?.shopPrice(.ppMoveRecovery),20,"New stock does not reset prices")
+        XCTAssertEqual(save.run?.shopPrice(.ppMoveRecovery),15,"New stock does not reset prices")
         try save.apply(.buff(.attack));try save.advance()
         try save.beginEncounter(opponent:ChallengeRunTests().team("b"),seed:[1,2,3,4],policyRevision:"test")
         try save.forfeit();try save.start(team:ChallengeRunTests().team(),catalogVersion:"shop-test")
@@ -248,7 +287,7 @@ import XCTest
     func testPointsRewardEndsSelectionAndPersistsWithoutDoubleCredit()throws {
         let helper=ChallengeRunTests(),save=try helper.store()
         try save.start(team:helper.team(),catalogVersion:"tiered-points")
-        var total=100
+        var total: Double = 100
         XCTAssertEqual(save.run?.pointBalance,total)
         for index in 0..<27 {
             try save.beginEncounter(opponent:helper.team("b"),seed:[1,2,3,4],policyRevision:"test")
@@ -279,7 +318,7 @@ import XCTest
         try JSONSerialization.data(withJSONObject:json).write(to:save.url)
         let migrated=ChallengeRunStore(url:save.url)
         XCTAssertEqual(migrated.run?.pointBalance,420)
-        XCTAssertEqual(migrated.run?.shopPrice(.heal20),15)
+        XCTAssertEqual(migrated.run?.shopPrice(.heal20),12.5)
     }
 
 }

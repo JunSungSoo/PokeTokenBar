@@ -42,17 +42,19 @@ import XCTest
     func testReviveAndPPRestoresExactlyOneMoveAcrossAtomicReloads()throws {
         let save=try store();try save.start(team:team(),catalogVersion:"test",encounterCount:3)
         var state=try XCTUnwrap(save.run).resources
-        state[0].hp=0;state[1].hp=1;state[1].moves[0].pp=1;state[1].moves[1].pp=0
+        state[0].hp=0;state[0].status="brn";state[0].moves[0].pp=0;state[1].hp=1;state[1].moves[0].pp=1;state[1].moves[1].pp=0
         try victory(save,resources:state)
         try save.apply(.heal("a0"))
-        XCTAssertEqual(save.run?.resources[0].hp,175)
+        XCTAssertEqual(save.run?.resources[0].hp,500)
+        XCTAssertEqual(save.run?.resources[0].status,"")
+        XCTAssertEqual(save.run?.resources[0].moves[0].pp,15)
         XCTAssertEqual(save.run?.resources[1].hp,1)
         XCTAssertThrowsError(try save.apply(.heal("a1")),"One reward per encounter")
         let loaded=ChallengeRunStore(url:save.url);XCTAssertEqual(loaded.run?.phase,.intermission)
         try loaded.advance();try victory(loaded)
         try loaded.apply(.pp("a1",0))
         XCTAssertEqual(loaded.run?.resources[1].moves.map(\.pp),[4,0])
-        XCTAssertEqual(loaded.run?.resources[0].hp,175,"No automatic between-battle healing")
+        XCTAssertEqual(loaded.run?.resources[0].hp,500,"No automatic between-battle healing")
         XCTAssertEqual(ChallengeRunStore(url:save.url).run?.encounterIndex,1)
     }
     func testRewardCapsAndOneHPRevival()throws {

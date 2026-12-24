@@ -27,10 +27,12 @@ function inspectedMove(battle, pokemon, move, inspectDefaultFriendship) {
     current.basePower *= 2;
   }
   const ability = pokemon.getAbility();
-  if (['normalize', 'pixilate', 'aerilate', 'refrigerate', 'dragonize'].includes(ability.id) && pokemon.hasAbility(ability.id)) {
+  if (move.id !== 'struggle' && ['normalize', 'pixilate', 'aerilate', 'refrigerate', 'dragonize'].includes(ability.id) && pokemon.hasAbility(ability.id)) {
+    const typeBeforeAbility = current.type;
     ability.onModifyType?.call(battle, current, pokemon);
     // BW Normalize runs after the move's own type change.
     if (ability.id === 'normalize') ability.onModifyMove?.call(battle, current, pokemon);
+    if (current.type !== typeBeforeAbility) current.typeChangingAbility = ability.id;
   }
   return current;
 }
@@ -369,6 +371,7 @@ class OwnedBattle {
             .map(t => ({location:p.getLocOf(t),name:`${t.side===side ? 'Ally' : 'Foe'} ${Math.abs(p.getLocOf(t))} · ${appearance(t).species.name}`})) : [];
           return {index:j+1,name:m.move,apiName:(p.set.ptbMoves || []).find(n=>b.dex.moves.get(n).id===m.id) || move.name.toLowerCase().replace(/ /g,'-'),pp:m.pp ?? 1,maxPP:m.maxpp ?? 1,disabled:!!m.disabled,type,
             power:move.basePower,accuracy:move.accuracy,category:move.category,description:move.desc || move.shortDesc || '',matchups,
+            typeChangingAbility:move.typeChangingAbility,
             targetRequired:selectable && b.gameType==='doubles',targets,targetScope:m.target,ignoresTypeMatchup,disableReason};
         })};
     });

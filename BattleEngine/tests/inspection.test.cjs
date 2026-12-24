@@ -34,6 +34,7 @@ test('Weather Ball inspection follows effective weather without changing battle 
     const log = [...battle.battle.log], seed = battle.battle.prng.getSeed();
     const move = battle.frame(0).slots[0].moves.find(move => move.apiName === 'weatherball');
     assert.equal(move.type, type);
+    assert.equal(move.typeChangingAbility, undefined);
     assert.equal(move.power, 100);
     battle.frame(0); battle.frame(1);
     assert.deepEqual(battle.battle.log, log);
@@ -63,6 +64,8 @@ test('Normalize uses the BW rule after move type resolution', () => {
   const battle = engine(team('a', 'Delcatty', 'Normalize', ['thunderbolt', 'tackle']));
   const moves = battle.frame(0).slots[0].moves;
   assert.equal(moves[0].type, 'Normal');
+  assert.equal(moves[0].typeChangingAbility, 'normalize');
+  assert.equal(moves[1].typeChangingAbility, undefined);
 });
 test('disabled move reasons and ongoing effects use own authoritative state only', () => {
   const battle = engine();

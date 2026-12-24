@@ -82,6 +82,7 @@ struct BattleMove: Codable, Sendable, Identifiable {
     var accuracy: BattleMoveAccuracy? = nil
     var ignoresTypeMatchup: Bool? = nil
     var disableReason: String? = nil
+    var typeChangingAbility: String? = nil
 }
 struct BattleSlot: Codable, Sendable, Identifiable {
     var id: Int { slot }

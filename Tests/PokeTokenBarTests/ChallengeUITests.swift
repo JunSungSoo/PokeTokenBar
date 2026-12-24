@@ -365,8 +365,8 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
         XCTAssertNil(m.session.frame);XCTAssertEqual(m.screen,.reward)
         m.selectReward(.heal);XCTAssertTrue(m.canApplyReward)
         await m.applyReward();XCTAssertFalse(m.problem)
-        XCTAssertEqual(m.run?.resources[0].hp,175);XCTAssertEqual(m.run?.phase,.intermission)
-        await m.applyReward();XCTAssertEqual(m.run?.resources[0].hp,175,"A reward is claimed only once")
+        XCTAssertEqual(m.run?.resources[0].hp,500);XCTAssertEqual(m.run?.phase,.intermission)
+        await m.applyReward();XCTAssertEqual(m.run?.resources[0].hp,500,"A reward is claimed only once")
     }
     func testSingleReplacementValidationDoesNotWeakenSixMemberTeamContract()async throws {
         let m=try fixture();defer{m.close()}
@@ -491,7 +491,7 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
             m.effectsBusy=true
             XCTAssertTrue(m.canPurchase(.ppRecovery,targetID:"owned-0"))
             XCTAssertTrue(m.purchase(.ppRecovery,targetID:"owned-0"))
-            XCTAssertEqual(m.shopBalance,70);XCTAssertEqual(m.shopPrice(.ppRecovery),35)
+            XCTAssertEqual(m.shopBalance,70);XCTAssertEqual(m.shopPrice(.ppRecovery),32.5)
             let r=try XCTUnwrap(m.run?.resources.first{$0.id=="owned-0"})
             XCTAssertTrue(r.moves.allSatisfy{$0.pp==$0.maxPP})
             XCTAssertEqual(ChallengeRunStore(url:m.save.url).run?.pointBalance,70)
@@ -566,15 +566,16 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
         XCTAssertEqual(model.store.state.recentPokemonIDs, ["owned-3", "owned-5"])
     }
 
-    func testSevenProductShopRendersWithoutRevivalItemsAndHPRewardAllowsFainted()async throws {
+    func testEightProductShopRendersWithoutRevivalItemsAndHPRewardAllowsFainted()async throws {
         let m=try fixture();defer{m.close()}
         let team=ChallengeRunTests().team()
         try m.save.start(team:team,catalogVersion:m.session.catalog.version,encounterCount:2)
         try m.save.beginEncounter(opponent:team,seed:[1,2,3,4],policyRevision:"test")
-        var resources=m.run!.resources;resources[0].hp=0;resources[1].hp=1
+        var resources=m.run!.resources;resources[0].hp=0;resources[1].hp=1;resources[2].status="psn"
         try m.save.accept(resources:resources,decision:nil,winner:0)
         m.selectReward(.heal);XCTAssertEqual(m.rewardPokemonID,"a0");XCTAssertTrue(m.canApplyReward)
         m.rewardPokemonID="a1";XCTAssertTrue(m.canApplyReward)
+        m.rewardPokemonID="a2";XCTAssertTrue(m.canApplyReward)
         let controller=ChallengeWindowController(model:m,identity:.init(nickname:"Test",code:"test",nonce:"test"),allowsAudio:false,activity:ChallengeActivity())
         controller.show(present:false);defer{controller.window?.close()}
         try await Task.sleep(for:.milliseconds(200))
@@ -584,7 +585,7 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
         let request=VNRecognizeTextRequest();request.recognitionLevel = .accurate;request.recognitionLanguages=["ko-KR","en-US"]
         try VNImageRequestHandler(cgImage:try XCTUnwrap(bitmap.cgImage),options:[:]).perform([request])
         let text=(request.results ?? []).compactMap{$0.topCandidates(1).first?.string}.joined().replacingOccurrences(of:" ",with:"")
-        for label in ChallengeShopItem.allCases.map({m.store.l.challengeShopName($0).replacingOccurrences(of:" ",with:"")})+["10포인트","20포인트","30포인트","50포인트","100포인트"]{XCTAssertTrue(text.contains(label),"Missing card: \(label) in \(text)")}
+        for label in ChallengeShopItem.allCases.map({m.store.l.challengeShopName($0).replacingOccurrences(of:" ",with:"")})+["10포인트","20포인트","25포인트","30포인트","50포인트","100포인트"]{XCTAssertTrue(text.contains(label),"Missing card: \(label) in \(text)")}
         XCTAssertFalse(text.contains("기력의조각"));XCTAssertFalse(text.contains("기력의덩어리"))
     }
     func testMovePPSheetRendersSelectionAndUpdatedPriceAfterPurchase()async throws {
@@ -608,13 +609,13 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
         for label in ["PP선택기술회복","파도타기","방어","0/15","0/10","10포인트"]{XCTAssertTrue(text.contains(label),"Missing move picker: \(label) in \(text)")}
         XCTAssertTrue(m.purchase(.ppMoveRecovery,targetID:"a0",moveIndex:1))
         XCTAssertEqual(m.run?.resources[0].moves.map(\.pp),[0,10]);XCTAssertEqual(m.run?.resources[0].hp,0)
-        XCTAssertEqual(m.shopPrice(.ppMoveRecovery),15);XCTAssertEqual(m.shopPrice(.ppRecovery),30)
+        XCTAssertEqual(m.shopPrice(.ppMoveRecovery),12.5);XCTAssertEqual(m.shopPrice(.ppRecovery),30)
         XCTAssertEqual(m.shopBalance,90);XCTAssertEqual(m.run?.phase,.reward)
         try await Task.sleep(for:.milliseconds(150));host.view.layoutSubtreeIfNeeded()
         let updated=try XCTUnwrap(host.view.bitmapImageRepForCachingDisplay(in:host.view.bounds));host.view.cacheDisplay(in:host.view.bounds,to:updated)
         try VNImageRequestHandler(cgImage:try XCTUnwrap(updated.cgImage),options:[:]).perform([request])
         let updatedText=(request.results ?? []).compactMap{$0.topCandidates(1).first?.string}.joined().replacingOccurrences(of:" ",with:"")
-        XCTAssertTrue(updatedText.contains("15포인트"),"Purchase button must show the inflated price: \(updatedText)")
+        XCTAssertTrue(updatedText.contains("12.5포인트"),"Purchase button must show the inflated price: \(updatedText)")
     }
     func testRewardOptionsAndNextStayLockedUntilActualRewardApplication()async throws {
         let fixture=try fixture(testControls:true),save=ChallengeRunStore(url:fixture.save.url,roll:{.attack})

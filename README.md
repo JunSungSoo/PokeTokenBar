@@ -158,6 +158,8 @@ Friendship appears beside nature in the <b>Individual</b> section. It affects Re
 <br>Hover over a Pokémon for two seconds to see its six stats and current moves. <a href="assets/screenshot-pokemon-selection-hover.png">Stats and moves (Korean sample)</a>
 <br>Opponent outlines show the best type multiplier among the last selected Pokémon’s damaging moves. Green means 2× or higher. Red means every attack is resisted or ineffective. A best result of 1× or a set of only status moves leaves the outline blank. The switch window shows HP, held items and moves. In doubles, the left and right halves of each outline correspond to the opponents on those sides. <a href="assets/screenshot-battle-switch.png">Doubles switch window (Korean sample)</a>
 <br>In <a href="assets/screenshot-challenge-battle.png">Challenge battles</a>, you can switch to another app between turns. The battle stays in the background when it’s time to choose your next move.
+<br>In battle, the selected move’s type appears in blue if an ability changed it. Hover over the type to see the ability.
+<br>The <a href="assets/screenshot-challenge-recovery.png">Challenge reward and shop screen</a> offers full recovery for one Pokémon as a victory reward. The shop sells a single-Pokémon 50% HP heal for 25 points. Each purchase raises that product’s next price by 2.5 points.
 </td>
 </tr>
 <tr>

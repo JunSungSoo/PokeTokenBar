@@ -78,7 +78,7 @@ struct ChallengeRun: Codable, Sendable, Identifiable {
     var championReward:ChallengeChampionReward? = nil
     var shopOffers:[ChallengeShopItem]? = nil
     var shopPurchaseCounts:[String:Int]? = nil
-    var challengePoints:Int? = ChallengeRun.startingPoints
+    var challengePoints: Double? = ChallengeRun.startingPoints
     var teamBuffs:[ChallengeTeamBuff]? = nil
     var rewardRoll:ChallengeBuffKind? = nil
     var schemaVersion=1
@@ -97,7 +97,11 @@ struct ChallengeRun: Codable, Sendable, Identifiable {
     var wasForfeited: Bool? = nil
     var milestoneReward:Bool {(encounterIndex+1).isMultiple(of:3)}
     var enhancedReward:Bool {encounterIndex >= (battleMode == .singles ? 15 : 7)}
-    var needsFullRecovery:Bool {resources.contains{r in r.hp < (team.first{$0.id==r.id}?.stats["hp"] ?? 0) || !r.status.isEmpty || r.moves.contains{$0.pp<$0.maxPP}}}
+    var needsFullRecovery: Bool { resources.contains(where: needsFullRecovery(for:)) }
+    func needsFullRecovery(for resource: ChallengePokemonState) -> Bool {
+        guard let maxHP = team.first(where: { $0.id == resource.id })?.stats["hp"] else { return false }
+        return ChallengeShopItem.fullRecovery.needed(resource, maxHP: maxHP)
+    }
 }
 enum ChallengeReward {
     case heal(String)
@@ -135,7 +139,7 @@ enum ChallengeReward {
             if changedShop{saved.shopOffers=ChallengeShopItem.allCases}
             let missingPoints=saved.challengePoints==nil
             let missingOffer=saved.phase == .reward && (saved.rewardRoll==nil || saved.rewardRoll == .power)
-            if missingPoints{saved.challengePoints=max(ChallengeRun.startingPoints,ChallengeRun.legacyVictoryPoints(saved.completedVictories))}
+            if missingPoints{saved.challengePoints=max(ChallengeRun.startingPoints,Double(ChallengeRun.legacyVictoryPoints(saved.completedVictories)))}
             if missingOffer{saved.rewardRoll=roll()}
             if missingPoints || missingOffer || changedShop{try commit(saved)}else{run=saved}
         } catch {self.error=error.localizedDescription;unreadable=true}
@@ -162,13 +166,18 @@ enum ChallengeReward {
         if let rewards=run.cashVictoryRewards {
             guard rewards.count<=run.completedVictories,rewards.allSatisfy({[0,10,30,50].contains($0)}),rewards.reduce(0,+)<=500 else{throw ChallengeFailure.invalidState}
         }
-        let maximumPoints = ChallengeRun.legacyVictoryPoints(run.encounterCount)
-            + ChallengeRun.startingPoints + ChallengeRun.rewardPoints * run.encounterCount
-        guard run.pointBalance>=0,run.pointBalance<=maximumPoints else{throw ChallengeFailure.invalidState}
+        let maximumPoints = Double(ChallengeRun.legacyVictoryPoints(run.encounterCount))
+            + ChallengeRun.startingPoints + ChallengeRun.rewardPoints * Double(run.encounterCount)
+        guard run.pointBalance>=0,run.pointBalance<=maximumPoints,
+              (run.pointBalance * 2).rounded() == run.pointBalance * 2 else{throw ChallengeFailure.invalidState}
         if let counts=run.shopPurchaseCounts {
-            guard counts.allSatisfy({ChallengeShopItem(rawValue:$0.key) != nil && $0.value>=0 && $0.value<=maximumPoints/10}) else{throw ChallengeFailure.invalidState}
+            guard counts.allSatisfy({ChallengeShopItem(rawValue:$0.key) != nil && $0.value>=0 && Double($0.value)<=maximumPoints/10}) else{throw ChallengeFailure.invalidState}
         }
-        if let offers=run.shopOffers {guard [4,ChallengeShopItem.allCases.count].contains(offers.count),Set(offers).count==offers.count else{throw ChallengeFailure.invalidState}}
+        // Earlier saves stored four or seven offers.
+        if let offers = run.shopOffers {
+            guard [4, 7, ChallengeShopItem.allCases.count].contains(offers.count),
+                  Set(offers).count == offers.count else { throw ChallengeFailure.invalidState }
+        }
         let buffs=run.teamBuffs ?? []
         guard Set(buffs.map(\.id)).count==buffs.count,buffs.allSatisfy({(1...3).contains($0.remaining)}) else{throw ChallengeFailure.invalidState}
         if let snapshot=run.checkpoint?.initialBuffs {
@@ -301,10 +310,10 @@ enum ChallengeReward {
             next.challengePoints = next.pointBalance + ChallengeRun.rewardPoints
         case .heal(let id):
             guard !next.milestoneReward else{throw ChallengeFailure.invalidReward}
-            guard let index=next.resources.firstIndex(where:{$0.id==id}),let p=next.team.first(where:{$0.id==id}),let maxHP=p.stats["hp"],next.resources[index].hp<maxHP else{throw ChallengeFailure.invalidReward}
-            let wasFainted=next.resources[index].hp==0
-            next.resources[index].hp=min(maxHP,next.resources[index].hp+(next.enhancedReward ? maxHP:max(1,Int(Double(maxHP)*0.35))))
-            if wasFainted{next.resources[index].status="";next.resources[index].sleepStart=nil;next.resources[index].sleepRemaining=nil}
+            guard let index=next.resources.firstIndex(where:{$0.id==id}),
+                  let maxHP=next.team.first(where:{$0.id==id})?.stats["hp"],
+                  ChallengeShopItem.fullRecovery.needed(next.resources[index],maxHP:maxHP) else{throw ChallengeFailure.invalidReward}
+            ChallengeShopItem.fullRecovery.apply(to:&next.resources[index],maxHP:maxHP)
         case .pp(let id,let move):
             guard !next.milestoneReward,let index=next.resources.firstIndex(where:{$0.id==id}) else{throw ChallengeFailure.invalidReward}
             if next.enhancedReward {

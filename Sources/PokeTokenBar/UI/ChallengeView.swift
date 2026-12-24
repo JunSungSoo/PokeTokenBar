@@ -336,7 +336,7 @@ import SwiftUI
     private func name(_ id:Int)->String{BattleTextCatalog.shared.speciesName(id,language:model.store.language)}
     private func rewardTitle(_ kind:ChallengeRewardKind)->String {
         switch kind {
-        case .heal:model.run?.enhancedReward == true ? l.challengeHealFull:l.challengeHeal
+        case .heal:l.challengeHealFull
         case .pp:model.run?.enhancedReward == true ? l.challengePPFull:l.challengePP
         case .replace:l.challengeReplace
         case .allHeal:l.challengeAllHeal

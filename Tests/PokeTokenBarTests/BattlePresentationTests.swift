@@ -9,6 +9,35 @@ final class BattlePresentationTests: XCTestCase {
         BattleMove(index:1,name:"Thunderbolt",apiName:"thunderbolt",pp:14,maxPP:15,disabled:false,type:"Electric",
             power:95,category:"Special",description:nil,matchups:[],targetRequired:false,targets:[])
     }
+    func testAbilityChangedTypeUsesLightBlueInDarkMoveDetails() throws {
+        let decoder = JSONDecoder(), encoder = JSONEncoder()
+        let original = try decoder.decode(BattleMove.self, from: encoder.encode(move))
+        XCTAssertNil(original.typeChangingAbility)
+        var changed = original
+        changed.typeChangingAbility = "normalize"
+        let decoded = try decoder.decode(BattleMove.self, from: encoder.encode(changed))
+        XCTAssertEqual(decoded.typeChangingAbility, "normalize")
+
+        func brightBluePixels(in sample: BattleMove) throws -> Int {
+            let renderer = ImageRenderer(content: BattleMoveDetails(move: sample, language: .ko, compact: true)
+                .frame(width: 340)
+                .background(Color(white: 0.1))
+                .environment(\.colorScheme, .dark))
+            let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            var count = 0
+            for row in 0..<image.pixelsHigh {
+                for column in 0..<image.pixelsWide {
+                    guard let color = image.colorAt(x: column, y: row)?.usingColorSpace(.sRGB),
+                          color.redComponent > 0.42, color.greenComponent > 0.64,
+                          color.blueComponent > 0.90, color.blueComponent - color.redComponent > 0.30 else { continue }
+                    count += 1
+                }
+            }
+            return count
+        }
+        XCTAssertGreaterThan(try brightBluePixels(in: decoded), try brightBluePixels(in: original))
+    }
+
     func testBaseAccuracyRoundTripsAndChangesBattleDetailsInEveryLanguage() throws {
         let decoder = JSONDecoder(), encoder = JSONEncoder()
         XCTAssertEqual(try decoder.decode(BattleMoveAccuracy.self, from: Data("85".utf8)), .percent(85))

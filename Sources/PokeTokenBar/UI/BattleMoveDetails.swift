@@ -6,7 +6,13 @@ struct BattleMoveDetails: View {
     let language: AppLanguage
     var compact = false
     @State private var fullDescription = false
+    @Environment(\.colorScheme) private var colorScheme
     private var l: L { L(language) }
+    private var changedTypeColor: Color {
+        colorScheme == .dark
+            ? Color(red: 130.0 / 255, green: 186.0 / 255, blue: 1)
+            : Color(red: 18.0 / 255, green: 89.0 / 255, blue: 173.0 / 255)
+    }
     var body: some View {
         VStack(alignment:.leading,spacing:compact ? 6 : 10) {
             Label(l.battleSelected,systemImage:"checkmark.circle.fill").font(.caption.bold()).foregroundStyle(Color.accentColor)
@@ -34,7 +40,13 @@ struct BattleMoveDetails: View {
             HStack {
                 Text(l.battleCategory(move.category ?? "Status"))
                 Text("·")
-                Text(l.battleMoveType(move))
+                if let ability = move.typeChangingAbility {
+                    Text(l.battleMoveType(move))
+                        .foregroundStyle(changedTypeColor)
+                        .help(BattleTextCatalog.shared.abilityName(ability, language: language))
+                } else {
+                    Text(l.battleMoveType(move))
+                }
             }.font(.callout.bold())
             Text(l.battleTarget + ": " + l.battleMoveTarget(move)).font(.callout.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("battle-move-scope")

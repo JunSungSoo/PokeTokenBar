@@ -148,6 +148,23 @@ test('shared catalog translations and bundled Mega art are complete and hash-ver
  assert.equal(Object.values(manifest).filter(r=>r.animated).length,8);
 });
 
+test('Mega Salamence marks only the moves Aerilate actually changes', () => {
+ const battle = new OwnedBattle('singles', [
+  team('a', member('a', 'Salamence', 'salamencite', ['return', 'dragonclaw'])),
+  team('b', member('b', 'Mew'))
+ ], [1, 2, 3, 4]);
+ assert.deepEqual(battle.frame(0).slots[0].moves.map(move => [move.type, move.typeChangingAbility]),
+  [['Normal', undefined], ['Dragon', undefined]]);
+ turn(battle, [{kind:'move', index:1, target:0, mega:true}]);
+ assert.deepEqual(battle.frame(0).slots[0].moves.map(move => [move.type, move.typeChangingAbility]),
+  [['Flying', 'aerilate'], ['Dragon', undefined]]);
+ for (const slot of battle.battle.sides[0].active[0].moveSlots) slot.pp = 0;
+ battle.battle.makeRequest('move');
+ const struggle = battle.frame(0).slots[0].moves[0];
+ assert.equal(struggle.ignoresTypeMatchup, true);
+ assert.equal(struggle.typeChangingAbility, undefined);
+});
+
 test('Mega ability effects use the extension dex while normal BW2 behavior stays intact',()=>{
  for(const [species,item,move,expected]of [['Gardevoir','gardevoirite','tackle','Fairy'],['Pinsir','pinsirite','tackle','Flying'],['Glalie','glalitite','tackle','Ice'],['Feraligatr','feraligite','tackle','Dragon']]){
   const e=new OwnedBattle('singles',[team('a',member('a',species,item,[move])),team('b',member('b','Mew','',['splash']))],[1,2,3,4]);turn(e,[{kind:'move',index:1,target:0,mega:true}]);assert.equal(e.frame(0).slots[0].moves[0].type,expected,item);
