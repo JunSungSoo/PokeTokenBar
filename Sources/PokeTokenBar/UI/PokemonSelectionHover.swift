@@ -243,7 +243,7 @@ struct PokemonHoverCard: View {
             } else {
                 ForEach(info.moves.indices, id: \.self) { index in
                     let move = info.moves[index]
-                    Text(BattleTextCatalog.shared.moves[BattleTextCatalog.key(move)]?.names[language.rawValue] ?? move)
+                    Text(BattleTextCatalog.shared.moves[BattleTextCatalog.key(move)]?.names[language.battleCatalogKey] ?? move)
                 }
             }
         }

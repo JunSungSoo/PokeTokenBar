@@ -18,7 +18,7 @@ import SwiftUI
         return names
     }()
     static func name(_ encounter:String,language:AppLanguage)->String {
-        let name=names[key(encounter)]?[language.rawValue] ?? L(language).challengeTitle
+        let name=names[key(encounter)]?[language.battleCatalogKey] ?? L(language).challengeTitle
         return ["koga2","bruno2","lance2"].contains(encounter) ? "\(name) (\(L(language).challengeSecondGeneration))":name
     }
     private struct Atlas:Decodable {

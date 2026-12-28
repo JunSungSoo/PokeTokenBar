@@ -1,7 +1,11 @@
 import Foundation
 
-/// Battle presentation never falls back to another language or a raw simulator identifier.
-/// The checked-in catalog also covers API outages and languages absent from PokéAPI.
+extension AppLanguage {
+    // The bundled battle catalogs predate Simplified Chinese support.
+    var battleCatalogKey: String { self == .zhHans ? AppLanguage.en.rawValue : rawValue }
+}
+
+/// The checked-in catalog supplies battle text during API outages.
 struct BattleTextCatalog: Decodable, Sendable {
     struct Move: Decodable, Sendable {
         let names: [String:String]
@@ -57,17 +61,17 @@ struct BattleTextCatalog: Decodable, Sendable {
             .lowercased().unicodeScalars.filter { (97...122).contains($0.value) || (48...57).contains($0.value) }.map(String.init).joined()
     }
     func speciesName(_ id: Int, language: AppLanguage) -> String {
-        species[String(id)]?[language.rawValue] ?? L(language).battleUnknownPokemon
+        species[String(id)]?[language.battleCatalogKey] ?? L(language).battleUnknownPokemon
     }
     func pokemonName(_ raw: String, language: AppLanguage) -> String {
         let bare = raw.components(separatedBy:": ").last?.components(separatedBy:",").first ?? raw
         if let mega=BattleHeldItems.all.compactMap(\.mega).first(where:{$0.species.lowercased()==bare.lowercased()}) {
             return L(language).battleMegaEvolution+" · "+speciesName(mega.baseID,language:language)+(mega.form=="mega" ? "":" "+mega.form.replacingOccurrences(of:"mega-",with:"").uppercased())
         }
-        return aliases[Self.key(bare)].flatMap { species[$0]?[language.rawValue] } ?? L(language).battleUnknownPokemon
+        return aliases[Self.key(bare)].flatMap { species[$0]?[language.battleCatalogKey] } ?? L(language).battleUnknownPokemon
     }
     func moveName(_ raw: String, language: AppLanguage) -> String {
-        moves[Self.key(raw)]?.names[language.rawValue] ?? L(language).battleUnknownMove
+        moves[Self.key(raw)]?.names[language.battleCatalogKey] ?? L(language).battleUnknownMove
     }
     func moveType(_ raw: String, speciesID: Int? = nil, form: PokemonForm? = nil) -> String {
         if speciesID == 493, Self.key(raw) == "judgment" {
@@ -81,16 +85,16 @@ struct BattleTextCatalog: Decodable, Sendable {
             + " · " + L(language).battleCategory(moves[Self.key(raw)]?.category ?? "")
     }
     func description(_ raw: String, language: AppLanguage) -> String {
-        moves[Self.key(raw)]?.descriptions[language.rawValue] ?? L(language).battleDescriptionUnavailable
+        moves[Self.key(raw)]?.descriptions[language.battleCatalogKey] ?? L(language).battleDescriptionUnavailable
     }
     func typeName(_ raw: String, language: AppLanguage) -> String {
-        types[Self.key(raw)]?[language.rawValue] ?? BattleMegaText.catalog.types[Self.key(raw)]?[language.rawValue] ?? L(language).battleUnknownType
+        types[Self.key(raw)]?[language.battleCatalogKey] ?? BattleMegaText.catalog.types[Self.key(raw)]?[language.battleCatalogKey] ?? L(language).battleUnknownType
     }
     func abilityName(_ raw: String, language: AppLanguage) -> String {
-        abilities[Self.key(raw)]?[language.rawValue] ?? BattleMegaText.catalog.abilities[Self.key(raw)]?.names[language.rawValue] ?? L(language).battleAbility
+        abilities[Self.key(raw)]?[language.battleCatalogKey] ?? BattleMegaText.catalog.abilities[Self.key(raw)]?.names[language.battleCatalogKey] ?? L(language).battleAbility
     }
     func abilityDescription(_ raw: String, language: AppLanguage) -> String {
-        abilityDescriptions?[Self.key(raw)]?[language.rawValue] ?? BattleMegaText.catalog.abilities[Self.key(raw)]?.descriptions[language.rawValue] ?? L(language).battleDescriptionUnavailable
+        abilityDescriptions?[Self.key(raw)]?[language.battleCatalogKey] ?? BattleMegaText.catalog.abilities[Self.key(raw)]?.descriptions[language.battleCatalogKey] ?? L(language).battleDescriptionUnavailable
     }
     func moveTooltip(_ raw: String, language: AppLanguage, speciesID: Int? = nil, form: PokemonForm? = nil) -> String {
         let l = L(language)
@@ -112,7 +116,7 @@ struct BattleTextCatalog: Decodable, Sendable {
         let bare = raw.components(separatedBy:": ").last ?? raw
         if let item=BattleHeldItems.item(bare) {return item.name(language)}
         if raw.lowercased().hasPrefix("ability:") { return abilityName(bare, language: language) }
-        if let move = moves[Self.key(bare)] { return move.names[language.rawValue] ?? L(language).battleUnknownMove }
+        if let move = moves[Self.key(bare)] { return move.names[language.battleCatalogKey] ?? L(language).battleUnknownMove }
         if abilities[Self.key(bare)] != nil || BattleMegaText.catalog.abilities[Self.key(bare)] != nil { return abilityName(bare, language: language) }
         return L(language).battleStatus(Self.key(bare))
     }

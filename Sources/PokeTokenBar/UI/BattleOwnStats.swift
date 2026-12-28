@@ -51,7 +51,7 @@ struct BattleOwnStats: View {
         return VStack(alignment: .leading, spacing: 3) {
             Text(l.battleHeldItem + ": " + l.battleCurrentItem(pokemon.item))
                 .font(.caption.weight(.semibold))
-            if let item, let description = item.descriptions[language.rawValue] {
+            if let item, let description = item.descriptions[language.battleCatalogKey] {
                 Text(description)
                     .font(.caption)
                     .foregroundStyle(.secondary)

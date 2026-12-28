@@ -1,7 +1,31 @@
 import AppKit
 import SwiftUI
 
-enum PopoverTab { case home, shop, bag, collection, trade, battle }
+enum PopoverTab: CaseIterable {
+    case home, shop, bag, collection, trade, battle
+
+    func title(_ localization: L) -> String {
+        switch self {
+        case .home: localization.home
+        case .shop: localization.shop
+        case .bag: localization.bag
+        case .collection: localization.collection
+        case .trade: localization.trade
+        case .battle: localization.battle
+        }
+    }
+
+    func compactTitle(_ localization: L) -> String {
+        switch self {
+        case .home: localization.t("홈", "Home", "ホーム", "Inicio", "Menu", "Início", "Start", "Дом", "主页")
+        case .shop: localization.t("상점", "Shop", "売店", "Tienda", "Bout.", "Loja", "Laden", "Лавка", "商店")
+        case .bag: localization.t("가방", "Bag", "バッグ", "Bolsa", "Sac", "Bolsa", "Beutel", "Сумка", "背包")
+        case .collection: localization.t("컬렉션", "Dex", "図鑑", "Dex", "Dex", "Dex", "Dex", "Декс", "收藏")
+        case .trade: localization.t("교환", "Trade", "交換", "Canje", "Éch.", "Troca", "Tsch.", "Обм.", "交换")
+        case .battle: localization.t("배틀", "Battle", "対戦", "Lucha", "Duel", "Luta", "Kampf", "Бой", "对战")
+        }
+    }
+}
 
 /// 팝오버 치수의 단일 소스. 자식이 쓸 수 있는 폭을 알아야 할 때 이 값을 쓴다 — 넘치는 자식이
 /// 부모 폭을 부풀리므로 GeometryReader 로 재면 순환한다.
@@ -23,6 +47,32 @@ extension View {
     /// AppKit 이 오버레이 스크롤러를 콘텐츠 인셋만큼 안쪽으로 옮겨 레인이 생기지 않는다(실측).
     func reservesScrollerLane() -> some View {
         padding(.trailing, PopoverMetrics.scrollerInset)
+    }
+
+    /// Fits a full-width segmented `Picker` to the popover column on macOS 26+.
+    ///
+    /// There a segmented picker is laid out at its intrinsic width (equal segments × the widest
+    /// label) instead of the proposed width. Short labels shrink it against the leading edge
+    /// (Korean 232pt). Long labels never compress: the Japanese tabs (386pt) widen the whole
+    /// column past `contentWidth`, `PopoverView`'s fixed frame centres it, and every row shifts left
+    /// with both edges clipped. `.small` brings every language under the column (Japanese 324pt) and
+    /// `.flexible` stretches the segments to fill it. Neither `.frame(width:)` nor `.fitted` does:
+    /// the control keeps its intrinsic width inside any frame. `PopoverSegmentedPickerWidthTests`
+    /// checks every language.
+    ///
+    /// `buttonSizing` needs the macOS 26 SDK. Older toolchains (CI's Xcode 16) build without it,
+    /// and older systems already fill the proposed width.
+    @ViewBuilder
+    func fitsPopoverColumn() -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            controlSize(.small).buttonSizing(.flexible)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
     }
 }
 
@@ -171,17 +221,18 @@ struct PopoverView: View {
         return VStack(alignment: .leading, spacing: 12) {
             if nav.tab == .home { updateBanner }
             Picker("", selection: $nav.tab) {
-                Text(l.home).tag(PopoverTab.home)
-                Text(l.shop).tag(PopoverTab.shop)
-                Text(l.bag).tag(PopoverTab.bag)
-                Text(l.collection).tag(PopoverTab.collection)
-                Text(l.trade).tag(PopoverTab.trade)
-                Text(l.battle).tag(PopoverTab.battle)
+                ForEach(PopoverTab.allCases, id: \.self) { tab in
+                    Text(tab.compactTitle(l))
+                        .accessibilityLabel(tab.title(l))
+                        .help(tab.title(l))
+                        .tag(tab)
+                }
             }
             .pickerStyle(.segmented)
             // Six tabs must fit the fixed popover width in languages with longer labels.
             .controlSize(.small)
             .labelsHidden()
+            .fitsPopoverColumn()
 
             if nav.tab == .collection {
                 CollectionView(store: companion, navigation: nav)

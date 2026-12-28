@@ -21,8 +21,8 @@ private struct FairyDetailProvider:PokemonDetailProviding {
             XCTAssertNotNil(move.accuracy,id)
             for language in AppLanguage.allCases {
                 let l=L(language)
-                XCTAssertFalse(move.names[language.rawValue]?.isEmpty ?? true,id)
-                XCTAssertFalse(move.descriptions[language.rawValue]?.isEmpty ?? true,id)
+                XCTAssertFalse(move.names[language.battleCatalogKey]?.isEmpty ?? true,id)
+                XCTAssertFalse(move.descriptions[language.battleCatalogKey]?.isEmpty ?? true,id)
                 XCTAssertNotEqual(catalog.moveName(id,language:language),l.battleUnknownMove)
                 XCTAssertTrue(catalog.moveMenuTitle(id,language:language).contains(catalog.typeName("Fairy",language:language)))
                 XCTAssertTrue(catalog.moveTooltip(id,language:language).contains(l.battleBaseAccuracy))

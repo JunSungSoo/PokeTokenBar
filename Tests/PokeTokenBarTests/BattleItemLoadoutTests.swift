@@ -40,7 +40,7 @@ import XCTest
         XCTAssertEqual(item.descriptions["ko"],"페어리 기술의 위력 1.2배.")
         for language in AppLanguage.allCases {
             XCTAssertFalse(item.name(language).isEmpty)
-            XCTAssertFalse(try XCTUnwrap(item.descriptions[language.rawValue]).isEmpty)
+            XCTAssertFalse(try XCTUnwrap(item.descriptions[language.battleCatalogKey]).isEmpty)
         }
         let defaults=try storage(),memory=BattlePokemonItemStore(defaults:defaults),pokemon=entry("fairy")
         memory.recordApplied(item.id,to:pokemon)
@@ -202,7 +202,7 @@ import XCTest
     func testPickerFitsOffscreenAndAllDescriptionsAreLocalized() async throws {
         let usage=BattleItemUsageStore(defaults:try storage())
         for language in AppLanguage.allCases {
-            for item in BattleHeldItems.all {XCTAssertFalse(item.descriptions[language.rawValue]?.isEmpty ?? true)}
+            for item in BattleHeldItems.all {XCTAssertFalse(item.descriptions[language.battleCatalogKey]?.isEmpty ?? true)}
         }
         let host=NSHostingController(rootView:BattleItemPicker(pokemon:entry("0"),current:"charizarditex",assignments:["0":"charizarditex"],language:.ko,usage:usage,onApply:{_ in XCTFail("Rendering must not apply");return false},onCancel:{}))
         let window=NSWindow(contentRect:NSRect(x:-10000,y:-10000,width:640,height:414),styleMask:[.borderless],backing:.buffered,defer:false)

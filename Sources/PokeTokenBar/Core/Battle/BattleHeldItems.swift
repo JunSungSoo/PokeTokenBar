@@ -16,8 +16,8 @@ struct BattleHeldItem:Codable,Sendable,Identifiable {
     let names:[String:String]
     let descriptions:[String:String]
     let mega:Mega?
-    func name(_ language:AppLanguage)->String { names[language.rawValue]! }
-    func tooltip(_ language:AppLanguage)->String { name(language)+"\n"+descriptions[language.rawValue]! }
+    func name(_ language:AppLanguage)->String { names[language.battleCatalogKey]! }
+    func tooltip(_ language:AppLanguage)->String { name(language)+"\n"+descriptions[language.battleCatalogKey]! }
 }
 /// The picker categories mirror the shared item catalog without changing item rules.
 enum BattleItemCategory:String,CaseIterable,Identifiable,Sendable {

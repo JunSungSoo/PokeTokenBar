@@ -169,6 +169,7 @@ extension L {
         case .es:"No se pudo cargar la animación PokéRogue. Se reintentará en el siguiente movimiento."
         case .pt:"Não foi possível carregar a animação PokéRogue. A próxima jogada tentará novamente."
         case .ru:"Не удалось загрузить анимацию PokéRogue. Следующий приём повторит попытку."
+        case .zhHans:"无法加载 PokéRogue 动画。下次使用招式时将重试。"
         }
     }
 }
@@ -200,6 +201,7 @@ extension L {
         case .es: "Ver descripción completa"
         case .pt: "Ver descrição completa"
         case .ru: "Полное описание приёма"
+        case .zhHans: "查看完整招式说明"
         }
     }
 
@@ -213,6 +215,7 @@ extension L {
         case .es: "Clima / campo"
         case .pt: "Clima / campo"
         case .ru: "Погода / поле"
+        case .zhHans: "天气／场地"
         }
     }
     var battleStatsWindow: String {
@@ -225,6 +228,7 @@ extension L {
         case .es: "Niveles de estadísticas"
         case .pt: "Estágios de atributos"
         case .ru: "Ступени характеристик"
+        case .zhHans: "能力等级"
         }
     }
     var battleNoFieldEffects: String {
@@ -237,6 +241,7 @@ extension L {
         case .es: "No hay efectos de clima o campo activos."
         case .pt: "Nenhum efeito de clima ou campo ativo."
         case .ru: "Нет активных эффектов погоды или поля."
+        case .zhHans: "当前没有生效的天气或场地效果。"
         }
     }
 }

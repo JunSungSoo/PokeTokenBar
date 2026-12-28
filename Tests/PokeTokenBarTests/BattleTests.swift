@@ -1207,12 +1207,12 @@ final class BattleTests: XCTestCase {
         XCTAssertEqual(catalog.species.count,649)
         XCTAssertGreaterThanOrEqual(catalog.moves.count,559)
         for language in AppLanguage.allCases {
-            for (id,names) in catalog.species { XCTAssertFalse(names[language.rawValue,default:""].isEmpty,"\(language) species \(id)") }
+            for (id,names) in catalog.species { XCTAssertFalse(names[language.battleCatalogKey,default:""].isEmpty,"\(language) species \(id)") }
             for (key,move) in catalog.moves {
-                XCTAssertFalse(move.names[language.rawValue,default:""].isEmpty,"\(language) \(key)")
-                XCTAssertFalse(move.descriptions[language.rawValue,default:""].isEmpty,"\(language) description \(key)")
-                XCTAssertEqual(catalog.moveName(key,language:language),move.names[language.rawValue])
-                XCTAssertEqual(catalog.description(key,language:language),move.descriptions[language.rawValue])
+                XCTAssertFalse(move.names[language.battleCatalogKey,default:""].isEmpty,"\(language) \(key)")
+                XCTAssertFalse(move.descriptions[language.battleCatalogKey,default:""].isEmpty,"\(language) description \(key)")
+                XCTAssertEqual(catalog.moveName(key,language:language),move.names[language.battleCatalogKey])
+                XCTAssertEqual(catalog.description(key,language:language),move.descriptions[language.battleCatalogKey])
             }
         }
         XCTAssertEqual(catalog.speciesName(25,language:.ko),"피카츄")
