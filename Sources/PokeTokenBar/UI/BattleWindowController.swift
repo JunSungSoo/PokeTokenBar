@@ -174,12 +174,10 @@ final class BattleWindowController: NSObject, NSWindowDelegate {
     func playMusic() {
         guard acceptsMusic, allowsAudio, !muted,
               let cue = BattleMusicCue.resolve(phase:battle.phase,outcome:battle.outcome,pending:battle.presentation.pending) else { return }
-        if player?.cue == cue && (player?.isPlaying == true || !cue.repeats) { return }
+        if player?.cue == cue && (player?.isPlayingOrStarting == true || !cue.repeats) { return }
         stopMusic()
-        do {
-            player = try BattleMusicPlayer(directory:BattleEngineProcess.resourceDirectory,volume:audioSettings.volume,cue:cue)
-            try player?.play()
-        } catch { AppLog.write("battle BGM unavailable: \(error.localizedDescription)") }
+        player = BattleMusicPlayer(directory: BattleEngineProcess.resourceDirectory, volume: audioSettings.volume, cue: cue)
+        player?.play()
     }
     private func stopMusic() { player?.stop(); player = nil }
     private func toggleMusic() { muted.toggle(); if muted { stopMusic() } else { playMusic() } }

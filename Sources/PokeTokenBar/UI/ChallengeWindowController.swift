@@ -201,10 +201,10 @@ import SwiftUI
     private func refreshMusic() {
         guard model.isOpen,(model.running || model.run?.phase == .cleared),allowsAudio,model.musicEnabled,
               let cue=resolvedMusicCue else{stopMusic();return}
-        if player?.cue==cue && (player?.isPlaying==true || !cue.repeats){return}
+        if player?.cue==cue && (player?.isPlayingOrStarting==true || !cue.repeats){return}
         stopMusic()
-        do {player=try BattleMusicPlayer(directory:BattleEngineProcess.resourceDirectory,volume:audioSettings.volume,cue:cue);try player?.play()}
-        catch {AppLog.write("challenge BGM unavailable: \(error)")}
+        player = BattleMusicPlayer(directory: BattleEngineProcess.resourceDirectory, volume: audioSettings.volume, cue: cue)
+        player?.play()
     }
     private func stopMusic(){player?.stop();player=nil}
 }

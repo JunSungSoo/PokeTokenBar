@@ -305,11 +305,11 @@ struct SafariView: View {
     }
     private func updateMusic() {
         guard playsMusic, let session = store.safariSession, session.phase != .finished else { music?.stop(); music = nil; return }
-        guard music == nil else { return }
-        do {
-            let player = try BattleMusicPlayer(directory: BattleEngineProcess.resourceDirectory, volume: audio.volume)
-            try player.play(); music = player
-        } catch { AppLog.write("Safari music unavailable: \(error)") }
+        guard music?.isPlayingOrStarting != true else { return }
+        music?.stop()
+        let player = BattleMusicPlayer(directory: BattleEngineProcess.resourceDirectory, volume: audio.volume)
+        player.play()
+        music = player
     }
 }
 

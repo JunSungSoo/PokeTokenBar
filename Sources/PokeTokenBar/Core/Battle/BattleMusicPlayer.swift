@@ -1,7 +1,7 @@
 import AVFoundation
+import os
 
-@MainActor
-enum BattleMusicCue {
+enum BattleMusicCue: Sendable {
     case battle, trainerVictory, playerLost, championVictory, championBattle
     static func resolve(phase: BattleCoordinator.Phase, outcome: String?, pending: Bool) -> Self? {
         if phase == .playing || (phase == .ended && pending) { return .battle }
@@ -14,7 +14,6 @@ enum BattleMusicCue {
 }
 
 /// Queue the intro once, then repeat only the loop buffer at the archived PCM boundary.
-@MainActor
 struct BattleMusicTrack {
     let intro: AVAudioPCMBuffer
     let loop: AVAudioPCMBuffer?
@@ -48,37 +47,156 @@ struct BattleMusicTrack {
     }
 }
 
-@MainActor
-final class BattleMusicPlayer {
+protocol BattleMusicPlayback: AnyObject {
+    var volume: Double { get set }
+    func prepare(onEnd: @escaping @Sendable () -> Void) throws
+    func start()
+    func stop()
+}
+
+private final class EngineBattleMusicPlayback: BattleMusicPlayback {
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private let track: BattleMusicTrack
-    let cue: BattleMusicCue
-    private var finished = false
-    var isPlaying: Bool { engine.isRunning && node.isPlaying }
+    private var configurationObserver: NSObjectProtocol?
+
     var volume: Double {
         get { Double(engine.mainMixerNode.outputVolume) }
-        set { engine.mainMixerNode.outputVolume = Float(min(1,max(0,newValue))) }
+        set { engine.mainMixerNode.outputVolume = Float(newValue) }
     }
-    init(directory: URL, volume: Double = 0.35, cue: BattleMusicCue = .battle) throws {
-        self.cue = cue
-        track = try BattleMusicTrack(directory:directory,cue:cue)
+    init(directory: URL, cue: BattleMusicCue) throws {
+        track = try BattleMusicTrack(directory: directory, cue: cue)
         engine.attach(node)
-        engine.connect(node,to:engine.mainMixerNode,format:track.intro.format)
-        self.volume = volume
+        engine.connect(node, to: engine.mainMixerNode, format: track.intro.format)
     }
-    func play() throws {
-        guard !isPlaying, !finished else { return }
+
+    func prepare(onEnd: @escaping @Sendable () -> Void) throws {
+        track.schedule(on: node, completion: onEnd)
+        try engine.start()
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { _ in onEnd() }
+    }
+
+    func start() { node.play() }
+
+    func stop() {
+        if let configurationObserver {
+            NotificationCenter.default.removeObserver(configurationObserver)
+            self.configurationObserver = nil
+        }
         node.stop()
-        track.schedule(on:node) { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.finished = true
-                self.stop()
+        engine.stop()
+    }
+}
+
+private final class BattleMusicWorker: @unchecked Sendable {
+    enum Event: Sendable { case started, ended, failed(String) }
+
+    private static let queue = DispatchQueue(label: "PokeTokenBar.battleMusic", qos: .userInitiated)
+    private let stopped = OSAllocatedUnfairLock(initialState: false)
+    private let makePlayback: @Sendable () throws -> any BattleMusicPlayback
+    // The audio backend is accessed and released only on the serial queue.
+    private var playback: (any BattleMusicPlayback)?
+
+    init(makePlayback: @escaping @Sendable () throws -> any BattleMusicPlayback) {
+        self.makePlayback = makePlayback
+    }
+
+    func start(volume: Double, notify: @escaping @Sendable (Event) -> Void) {
+        Self.queue.async { [self] in
+            guard !stopped.withLock({ $0 }) else { return }
+            do {
+                let backend = try makePlayback()
+                playback = backend
+                guard !stopped.withLock({ $0 }) else { return }
+                backend.volume = volume
+                guard !stopped.withLock({ $0 }) else { return }
+                try backend.prepare { notify(.ended) }
+                guard !stopped.withLock({ $0 }) else { return }
+                backend.start()
+                notify(.started)
+            } catch {
+                notify(.failed(error.localizedDescription))
             }
         }
-        try engine.start()
-        node.play()
     }
-    func stop() { node.stop(); engine.stop() }
+
+    func setVolume(_ volume: Double) {
+        Self.queue.async { [self] in
+            guard !stopped.withLock({ $0 }) else { return }
+            playback?.volume = volume
+        }
+    }
+
+    func stop() {
+        let shouldStop = stopped.withLock { stopped in
+            guard !stopped else { return false }
+            stopped = true
+            return true
+        }
+        guard shouldStop else { return }
+        Self.queue.async { [self] in
+            playback?.stop()
+            playback = nil
+        }
+    }
+}
+
+@MainActor
+final class BattleMusicPlayer {
+    private enum State { case idle, starting, playing, stopped }
+    private var state = State.idle
+    private let worker: BattleMusicWorker
+    private var requestedVolume: Double
+    let cue: BattleMusicCue
+    var isPlaying: Bool { state == .playing }
+    var isPlayingOrStarting: Bool { isPlaying || state == .starting }
+    var volume: Double {
+        get { requestedVolume }
+        set {
+            requestedVolume = Self.clamp(newValue)
+            worker.setVolume(requestedVolume)
+        }
+    }
+
+    convenience init(directory: URL, volume: Double = 0.35, cue: BattleMusicCue = .battle) {
+        self.init(cue: cue, volume: volume) {
+            try EngineBattleMusicPlayback(directory: directory, cue: cue)
+        }
+    }
+
+    init(cue: BattleMusicCue, volume: Double, makePlayback: @escaping @Sendable () throws -> any BattleMusicPlayback) {
+        self.cue = cue
+        requestedVolume = Self.clamp(volume)
+        worker = BattleMusicWorker(makePlayback: makePlayback)
+    }
+
+    func play() {
+        guard state == .idle else { return }
+        state = .starting
+        worker.start(volume: volume) { [weak self] event in
+            Task { @MainActor [weak self] in
+                guard let self, self.state != .stopped else { return }
+                switch event {
+                case .started: self.state = .playing
+                case .ended: self.stop()
+                case .failed(let reason):
+                    AppLog.write("Battle music unavailable: \(reason)")
+                    self.stop()
+                }
+            }
+        }
+    }
+
+    func stop() {
+        state = .stopped
+        worker.stop()
+    }
+
+    deinit { worker.stop() }
+
+    private static func clamp(_ volume: Double) -> Double {
+        volume.isFinite ? min(1, max(0, volume)) : 0.35
+    }
 }

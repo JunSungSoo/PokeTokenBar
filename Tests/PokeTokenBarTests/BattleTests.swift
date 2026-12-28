@@ -929,6 +929,7 @@ final class BattleTests: XCTestCase {
         XCTAssertEqual(loser.musicCue,.battle)
         b.surrender()
         try await wait { a.outcome == "win" && b.outcome == "loss" }
+        try await wait { winner.isMusicPlaying && loser.isMusicPlaying }
         XCTAssertTrue(winner.isMusicPlaying)
         XCTAssertEqual(winner.musicCue,.trainerVictory)
         XCTAssertEqual(winner.musicOutputVolume,0)
@@ -1230,20 +1231,20 @@ final class BattleTests: XCTestCase {
             XCTAssertEqual(fitted.height + BattleSpriteGeometry.footInset,size+5)
         }
     }
-    func testBattleVolumePersistsIncludingSilenceAndUpdatesTheMixer() throws {
+    func testBattleVolumePersistsIncludingSilenceAndUpdatesThePlayer() throws {
         defer { cleanup() }
         let storage = try defaults(code:"audio")
         let original = UserDefaults.standard.object(forKey:BattleAudioSettings.volumeKey) as? Double
         let settings = BattleAudioSettings(defaults:storage)
         XCTAssertEqual(settings.volume,0.35)
-        let player = try BattleMusicPlayer(directory:BattleEngineProcess.sourceRoot,volume:settings.volume)
+        let player = BattleMusicPlayer(directory:BattleEngineProcess.sourceRoot,volume:settings.volume)
         settings.onVolumeChange = { player.volume = $0 }
         for value in [0.72,0,1,0.18] {
             settings.setVolume(value)
             XCTAssertEqual(player.volume,value,accuracy:0.00001)
             let restored = BattleAudioSettings(defaults:storage)
             XCTAssertEqual(restored.volume,value)
-            let nextBattle = try BattleMusicPlayer(directory:BattleEngineProcess.sourceRoot,volume:restored.volume)
+            let nextBattle = BattleMusicPlayer(directory:BattleEngineProcess.sourceRoot,volume:restored.volume)
             XCTAssertEqual(nextBattle.volume,value,accuracy:0.00001)
         }
         XCTAssertEqual(UserDefaults.standard.object(forKey:BattleAudioSettings.volumeKey) as? Double,original)
