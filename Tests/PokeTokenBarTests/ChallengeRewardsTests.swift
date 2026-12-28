@@ -2,47 +2,70 @@ import XCTest
 @testable import PokeTokenBar
 
 @MainActor final class ChallengeRewardsTests:XCTestCase {
-    private func make(_ kind:ChallengeBuffKind = .attack)throws->ChallengeRunStore {
+    private func make(_ kind: ChallengeBuffKind = .attack, mode: BattleMode = .singles,
+                      encounterCount: Int = 27) throws -> ChallengeRunStore {
         let helper=ChallengeRunTests(),temp=try helper.store()
-        let save=ChallengeRunStore(url:temp.url,roll:{kind})
+        let save=ChallengeRunStore(url:temp.url,mode:mode,roll:{kind})
         var team=helper.team();team[0].item="leftovers";team[0].moves=["surf","protect","tackle","rest"]
-        try save.start(team:team,catalogVersion:"rewards-test")
+        try save.start(team:team,catalogVersion:"rewards-test",encounterCount:encounterCount)
         return save
     }
     private func win(_ save:ChallengeRunStore,damage:Bool=true)throws {
-        try save.beginEncounter(opponent:ChallengeRunTests().team("b"),seed:[1,2,3,4],policyRevision:"test")
-        var r=try XCTUnwrap(save.run?.resources)
+        try save.beginEncounter(opponent:ChallengeRunTests().team("b"),seed:[1,2,3,4],policyRevision:"test",
+                                useDoublesLineup:true)
+        let run=try XCTUnwrap(save.run)
+        var r=run.resources
         if damage {r[0].item="";r[0].hp=0;r[1].hp=123;r[1].status="tox";r[2].status="slp";r[2].sleepStart=3;r[2].sleepRemaining=2;for i in r.indices{for j in r[i].moves.indices{r[i].moves[j].pp=0}}}
-        try save.accept(resources:r,decision:nil,winner:0)
+        try save.accept(resources:r.filter{run.checkpoint?.lineup?.contains($0.id) ?? true},decision:nil,winner:0)
     }
-    func testAllTwentySixRewardsUseMilestonesAndEnhancedBoundaryAndCannotSkip()throws {
-        let save=try make()
-        for index in 0..<26 {
-            try win(save)
-            XCTAssertEqual(save.run?.milestoneReward,(index+1)%3==0)
-            XCTAssertEqual(save.run?.enhancedReward,index>=15)
-            XCTAssertEqual(save.run?.rewardRoll,.attack)
-            XCTAssertThrowsError(try save.advance());XCTAssertThrowsError(try save.skipUnavailableReward(eligible:[]))
-            XCTAssertThrowsError(try save.apply(.buff(.speed)),"Only the offered random effect can be chosen")
-            let restored=ChallengeRunStore(url:save.url,roll:{.speed})
-            XCTAssertEqual(restored.run?.rewardRoll,.attack,"Reloading cannot reroll a committed reward")
-            if (index+1)%3==0 {
-                XCTAssertThrowsError(try save.apply(.heal("a0")));XCTAssertThrowsError(try save.apply(.pp("a0",0)))
-                try save.apply(.allHeal)
-                XCTAssertEqual(save.run?.resources[0].item,"","Full recovery cannot recreate a consumed item")
-                for r in try XCTUnwrap(save.run?.resources){
-                    XCTAssertEqual(r.hp,500);XCTAssertEqual(r.status,"");XCTAssertNil(r.sleepStart);XCTAssertNil(r.sleepRemaining)
-                    XCTAssertTrue(r.moves.allSatisfy{$0.pp==$0.maxPP})
+    func testTeamRecoveryIsOfferedEveryThirdVictoryAndEveryEliteFourOrLaterVictory() throws {
+        let routes: [(mode: BattleMode, finalRound: Int, teamRecoveryRounds: Set<Int>)] = [
+            (.singles, 27, [3, 6, 9, 12, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]),
+            (.doubles, 14, [3, 6, 9, 10, 11, 12, 13]),
+        ]
+        for route in routes {
+            var save = try make(mode: route.mode, encounterCount: route.finalRound)
+            for round in 1..<route.finalRound {
+                let firstDoublesEliteFour = route.mode == .doubles && round == 9
+                if firstDoublesEliteFour {
+                    try save.prepareEncounter(order:["a0","a3","a4","a5"],items:[:])
                 }
-            }else{
-                XCTAssertThrowsError(try save.apply(.allHeal))
-                try save.apply(.buff(.attack))
+                try win(save)
+                let offeredBuff: ChallengeBuffKind = round == 1 ? .attack : .speed
+                XCTAssertEqual(save.run?.rewardRoll,offeredBuff)
+                XCTAssertThrowsError(try save.advance());XCTAssertThrowsError(try save.skipUnavailableReward(eligible:[]))
+                XCTAssertThrowsError(try save.apply(.buff(.defense)),"Only the offered random effect can be chosen")
+                save = ChallengeRunStore(url:save.url,mode:route.mode,roll:{.speed})
+                XCTAssertEqual(save.run?.rewardRoll,offeredBuff,"Reloading cannot reroll a committed reward")
+                if firstDoublesEliteFour {
+                    XCTAssertEqual(save.run?.checkpoint?.lineup,["a0","a3","a4","a5"])
+                    let reserve = try XCTUnwrap(save.run?.resources.first { $0.id == "a1" })
+                    XCTAssertEqual(reserve.hp,123)
+                    XCTAssertEqual(reserve.status,"tox")
+                    XCTAssertTrue(reserve.moves.contains { $0.pp < $0.maxPP })
+                }
+                if route.teamRecoveryRounds.contains(round) {
+                    XCTAssertThrowsError(try save.apply(.heal("a0")))
+                    XCTAssertThrowsError(try save.apply(.pp("a1",0)))
+                    try save.apply(.allHeal)
+                    XCTAssertEqual(save.run?.resources[0].item,"","Full recovery cannot recreate a consumed item")
+                    for resource in try XCTUnwrap(save.run?.resources) {
+                        XCTAssertEqual(resource.hp,500);XCTAssertEqual(resource.status,"")
+                        XCTAssertNil(resource.sleepStart);XCTAssertNil(resource.sleepRemaining)
+                        XCTAssertTrue(resource.moves.allSatisfy{$0.pp==$0.maxPP})
+                    }
+                } else {
+                    XCTAssertThrowsError(try save.apply(.allHeal))
+                    try save.apply(.buff(offeredBuff))
+                }
+                XCTAssertEqual(save.run?.phase,.intermission)
+                XCTAssertThrowsError(try save.apply(.buff(offeredBuff)))
+                try save.advance()
             }
-            XCTAssertEqual(save.run?.phase,.intermission)
-            XCTAssertThrowsError(try save.apply(.buff(.attack)))
-            try save.advance()
+            try win(save)
+            XCTAssertEqual(save.run?.phase,.cleared)
+            XCTAssertThrowsError(try save.apply(.allHeal))
         }
-        XCTAssertEqual(save.run?.encounterIndex,26,"The final reward prepares Red, not a 28th encounter")
     }
     func testEnhancedHealingRevivesAndPPRecoversEverySlotOnlyOnChosenIndividual()throws {
         for pp in [false,true] {

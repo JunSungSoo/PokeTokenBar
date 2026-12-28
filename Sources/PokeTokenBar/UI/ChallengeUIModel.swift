@@ -247,7 +247,7 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
     }
     var rewardOptions:[ChallengeRewardKind] {
         guard let run else{return []}
-        return (run.milestoneReward ? [.allHeal,.replace]:[.heal,.pp,.replace])+(run.rewardRoll==nil ? []:[.buff])+[.points]
+        return (run.offersTeamRecovery ? [.allHeal,.replace]:[.heal,.pp,.replace])+(run.rewardRoll==nil ? []:[.buff])+[.points]
     }
     var buffSummary:String? {
         guard ![ChallengeScreen.setup,.result,.championReward].contains(screen) else{return nil}

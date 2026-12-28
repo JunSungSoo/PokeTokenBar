@@ -632,10 +632,12 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
             try save.accept(resources:resources,decision:nil,winner:0)
             m.configureRewardSelection()
             XCTAssertEqual(m.screen,.reward);XCTAssertFalse(m.canTestNextTrainer)
-            XCTAssertEqual(m.rewardOptions,(index+1)%3==0 ? [.allHeal,.replace,.buff,.points]:[.heal,.pp,.replace,.buff,.points])
+            let expectedOptions: [ChallengeRewardKind] = (index + 1).isMultiple(of: 3) || index >= 16
+                ? [.allHeal,.replace,.buff,.points] : [.heal,.pp,.replace,.buff,.points]
+            XCTAssertEqual(m.rewardOptions,expectedOptions,"Round \(index + 1)")
             m.next();m.nextTrainerForTesting();XCTAssertEqual(save.run?.encounterIndex,index)
             XCTAssertEqual(save.run?.phase,.reward)
-            if index==2 {
+            if index==2 || index==16 {
                 m.selectReward(.allHeal);XCTAssertTrue(m.canApplyReward);await m.applyReward()
                 XCTAssertTrue(save.run!.resources.allSatisfy{$0.hp>0 && $0.status.isEmpty && $0.moves.allSatisfy{$0.pp==$0.maxPP}})
             }else if index==15 {

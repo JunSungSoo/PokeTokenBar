@@ -98,8 +98,11 @@ struct ChallengeRun: Codable, Sendable, Identifiable {
     var checkpoint: ChallengeCheckpoint?
     var preparedLineup: [String]? = nil
     var wasForfeited: Bool? = nil
-    var milestoneReward:Bool {(encounterIndex+1).isMultiple(of:3)}
-    var enhancedReward:Bool {encounterIndex >= (battleMode == .singles ? 15 : 7)}
+    private var eliteFourStartIndex: Int { battleMode == .singles ? 16 : 8 }
+    var offersTeamRecovery: Bool {
+        encounterIndex >= eliteFourStartIndex || (encounterIndex + 1).isMultiple(of: 3)
+    }
+    var enhancedReward: Bool { encounterIndex >= eliteFourStartIndex - 1 }
     var needsFullRecovery: Bool { resources.contains(where: needsFullRecovery(for:)) }
     func needsFullRecovery(for resource: ChallengePokemonState) -> Bool {
         guard let maxHP = team.first(where: { $0.id == resource.id })?.stats["hp"] else { return false }
@@ -315,13 +318,13 @@ enum ChallengeReward {
         case .points:
             next.challengePoints = next.pointBalance + ChallengeRun.rewardPoints
         case .heal(let id):
-            guard !next.milestoneReward else{throw ChallengeFailure.invalidReward}
+            guard !next.offersTeamRecovery else{throw ChallengeFailure.invalidReward}
             guard let index=next.resources.firstIndex(where:{$0.id==id}),
                   let maxHP=next.team.first(where:{$0.id==id})?.stats["hp"],
                   ChallengeShopItem.fullRecovery.needed(next.resources[index],maxHP:maxHP) else{throw ChallengeFailure.invalidReward}
             ChallengeShopItem.fullRecovery.apply(to:&next.resources[index],maxHP:maxHP)
         case .pp(let id,let move):
-            guard !next.milestoneReward,let index=next.resources.firstIndex(where:{$0.id==id}) else{throw ChallengeFailure.invalidReward}
+            guard !next.offersTeamRecovery,let index=next.resources.firstIndex(where:{$0.id==id}) else{throw ChallengeFailure.invalidReward}
             if next.enhancedReward {
                 guard next.resources[index].moves.contains(where:{$0.pp<$0.maxPP}) else{throw ChallengeFailure.invalidReward}
                 for j in next.resources[index].moves.indices{next.resources[index].moves[j].pp=next.resources[index].moves[j].maxPP}
@@ -330,7 +333,7 @@ enum ChallengeReward {
                 next.resources[index].moves[move].pp=min(next.resources[index].moves[move].maxPP,next.resources[index].moves[move].pp+3)
             }
         case .allHeal:
-            guard next.milestoneReward,next.needsFullRecovery else{throw ChallengeFailure.invalidReward}
+            guard next.offersTeamRecovery,next.needsFullRecovery else{throw ChallengeFailure.invalidReward}
             for i in next.resources.indices {
                 next.resources[i].hp=next.team.first{$0.id==next.resources[i].id}!.stats["hp"]!
                 next.resources[i].status="";next.resources[i].sleepStart=nil;next.resources[i].sleepRemaining=nil

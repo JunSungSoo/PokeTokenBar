@@ -160,7 +160,8 @@ Friendship appears beside nature in the <b>Individual</b> section. It affects Re
 <br>In <a href="assets/screenshot-challenge-battle.png">Challenge battles</a>, you can switch to another app between turns. The battle stays in the background when it’s time to choose your next move.
 <br>The public app includes battle sound effects. Background music and musical fanfares are excluded from the download.
 <br>In battle, the selected move’s type appears in blue if an ability changed it. Hover over the type to see the ability.
-<br>The <a href="assets/screenshot-challenge-recovery.png">Challenge reward and shop screen</a> offers full recovery for one Pokémon as a victory reward. The shop sells a single-Pokémon 50% HP heal for 25 points. Each purchase raises that product’s next price by 2.5 points.
+<br>Before the Elite Four, the <a href="assets/screenshot-challenge-recovery.png">Challenge reward and shop screen</a> can offer full recovery for one Pokémon. The shop sells a single-Pokémon 50% HP heal for 25 points. Each purchase raises that product’s next price by 2.5 points.
+<br>From the first Elite Four victory (singles round 17 or doubles round 9), full-team recovery is offered after every win that opens the reward screen, including recovery for doubles reserves. <a href="assets/screenshot-challenge-elite-recovery.png">Reward panel illustration</a>.
 <br>The <a href="assets/screenshot-challenge-champion-prize.png">Challenge champion reward screen</a> grants 5 billion in shop currency, 3 Shiny Dew, and one first-stage Pokémon of your choice. Choose Normal or Shiny. The Pokémon begins training at Lv. 1 after your current companion graduates.
 </td>
 </tr>
