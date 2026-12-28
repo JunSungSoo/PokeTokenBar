@@ -50,8 +50,7 @@ for resource in BattleText BattleEffects Showmotion PokeRogue PokeRoguePlayer Re
 done
 ENGINE="$APP/Contents/Resources/BattleEngine"
 mkdir -p "$ENGINE/node_modules/pokemon-showdown/dist"
-cp BattleEngine/challenge-buffs.cjs BattleEngine/challenge-state.cjs BattleEngine/challenge-policy.cjs BattleEngine/challenge-policy.json BattleEngine/challenge-policy-v1.cjs BattleEngine/challenge-policy-v1.json BattleEngine/challenge-policy-v2.json BattleEngine/challenge-cpu-rules.cjs BattleEngine/challenge-opponents.json BattleEngine/challenge-doubles-opponents.json BattleEngine/challenge-doubles-policy.cjs BattleEngine/challenge-doubles-lineup.cjs BattleEngine/challenge-doubles-lineup-model.json BattleEngine/engine.cjs BattleEngine/held-items.cjs BattleEngine/held-items.json BattleEngine/GoldSilverWildBattleIntro.wav BattleEngine/GoldSilverWildBattleLoop.wav BattleEngine/GoldSilverTrainerVictoryIntro.wav BattleEngine/GoldSilverTrainerVictoryLoop.wav BattleEngine/BattleRevolutionPlayerLost.wav BattleEngine/RubySapphireChampionVictory.wav BattleEngine/RubySapphireChampionBattle.wav "$ENGINE/"
-cp BattleEngine/music/wild-battle-source.json BattleEngine/music/trainer-victory-source.json BattleEngine/music/player-lost-source.json BattleEngine/music/champion-victory-source.json BattleEngine/music/champion-battle-source.json "$ENGINE/"
+cp BattleEngine/challenge-buffs.cjs BattleEngine/challenge-state.cjs BattleEngine/challenge-policy.cjs BattleEngine/challenge-policy.json BattleEngine/challenge-policy-v1.cjs BattleEngine/challenge-policy-v1.json BattleEngine/challenge-policy-v2.json BattleEngine/challenge-cpu-rules.cjs BattleEngine/challenge-opponents.json BattleEngine/challenge-doubles-opponents.json BattleEngine/challenge-doubles-policy.cjs BattleEngine/challenge-doubles-lineup.cjs BattleEngine/challenge-doubles-lineup-model.json BattleEngine/engine.cjs BattleEngine/held-items.cjs BattleEngine/held-items.json "$ENGINE/"
 if [[ ${#ARCHS[@]} -eq 1 ]]; then
     # Development builds only ship the requested CPU slice, including the helper runtime.
     lipo BattleEngine/runtime/node -thin "${ARCHS[0]}" -output "$ENGINE/node"
@@ -67,7 +66,6 @@ for directory in sim lib data config; do
 done
 cp -R BattleEngine/node_modules/ts-chacha20 "$ENGINE/node_modules/"
 find "$ENGINE/node_modules" -type f \( -name '*.map' -o -name '*.d.ts' \) -delete
-cp BattleEngine/music/README.md "$ENGINE/MUSIC-SOURCE.md"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

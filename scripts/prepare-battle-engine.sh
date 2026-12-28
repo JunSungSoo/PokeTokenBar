@@ -19,4 +19,6 @@ if [[ ! -x "$ROOT/node" ]]; then
     codesign --force -s - "$ROOT/node"
 fi
 lipo "$ROOT/node" -verify_arch arm64 x86_64
-node --test BattleEngine/tests/*.test.cjs
+if [[ "${PTB_SKIP_TESTS:-0}" != "1" ]]; then
+    node --test BattleEngine/tests/*.test.cjs
+fi

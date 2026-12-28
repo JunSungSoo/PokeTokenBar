@@ -5,6 +5,13 @@ import SwiftUI
 import XCTest
 @testable import PokeTokenBar
 
+func requireLocalBattleMusicFiles(_ directory: URL, _ names: String...) throws {
+    let missing = names.filter { name in
+        !FileManager.default.isReadableFile(atPath: directory.appendingPathComponent(name).path)
+    }
+    try XCTSkipUnless(missing.isEmpty, "Local audio fixtures unavailable: \(missing.joined(separator: ", "))")
+}
+
 private final class MemoryBattleLink: BattleLink, @unchecked Sendable {
     var onPeerFound: (@Sendable (TradePeer) -> Void)?
     var onPeerLost: (@Sendable (String) -> Void)?
@@ -917,6 +924,10 @@ final class BattleTests: XCTestCase {
         XCTAssertNotEqual(digest,BattleCoordinator.digest(decision,nonce: "a",matchID: "n"))
     }
     func testWinningPeerStartsVictoryMusicAndClosingPreventsRestart() async throws {
+        try requireLocalBattleMusicFiles(BattleEngineProcess.resourceDirectory,
+                                         "GoldSilverWildBattleIntro.wav", "GoldSilverWildBattleLoop.wav",
+                                         "GoldSilverTrainerVictoryIntro.wav", "GoldSilverTrainerVictoryLoop.wav",
+                                         "BattleRevolutionPlayerLost.wav")
         defer { cleanup() }
         let (a,b,_,_) = try await pair(mode:.singles)
         let settings=try defaults(code:"result-music")
@@ -961,6 +972,7 @@ final class BattleTests: XCTestCase {
         XCTAssertNil(BattleMusicCue.resolve(phase:.idle,outcome:nil,pending:false))
     }
     func testPlayerLostFanfarePreservesPCMAndDoesNotLoop() throws {
+        try requireLocalBattleMusicFiles(BattleEngineProcess.sourceRoot, "BattleRevolutionPlayerLost.wav")
         let track=try BattleMusicTrack(directory:BattleEngineProcess.sourceRoot,cue:.playerLost)
         XCTAssertNil(track.loop)
         XCTAssertEqual(track.intro.frameLength,138_240)
@@ -986,6 +998,8 @@ final class BattleTests: XCTestCase {
         XCTAssertGreaterThan(silentFrames,7000)
     }
     func testGoldSilverTrainerVictoryPreservesArchivedPCM() throws {
+        try requireLocalBattleMusicFiles(BattleEngineProcess.sourceRoot,
+                                         "GoldSilverTrainerVictoryIntro.wav", "GoldSilverTrainerVictoryLoop.wav")
         let track=try BattleMusicTrack(directory:BattleEngineProcess.sourceRoot,cue:.trainerVictory)
         XCTAssertEqual(track.intro.frameLength,444_950)
         XCTAssertEqual(try XCTUnwrap(track.loop).frameLength,531_648)
@@ -1001,6 +1015,7 @@ final class BattleTests: XCTestCase {
     }
     func testGoldSilverWildBattlePreservesSourceIntroAndLoopFrames() throws {
         let directory=BattleEngineProcess.sourceRoot
+        try requireLocalBattleMusicFiles(directory, "GoldSilverWildBattleIntro.wav", "GoldSilverWildBattleLoop.wav")
         let track=try BattleMusicTrack(directory:directory)
         XCTAssertEqual(track.intro.frameLength,1_038_645)
         XCTAssertEqual(try XCTUnwrap(track.loop).frameLength,1_612_668)
@@ -1023,6 +1038,7 @@ final class BattleTests: XCTestCase {
         try assertMusicLoop(cue:.trainerVictory)
     }
     private func assertMusicLoop(cue:BattleMusicCue) throws {
+        try requireLocalBattleMusicFiles(BattleEngineProcess.sourceRoot, cue.prefix + "Intro.wav", cue.prefix + "Loop.wav")
         let track=try BattleMusicTrack(directory:BattleEngineProcess.sourceRoot,cue:cue)
         let engine=AVAudioEngine(),node=AVAudioPlayerNode()
         engine.attach(node);engine.connect(node,to:engine.mainMixerNode,format:track.intro.format)
@@ -1336,6 +1352,8 @@ final class BattleTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["PTB_BATTLE_LIVE_PREVIEW"] == "1" else {
             throw XCTSkip("Set PTB_BATTLE_LIVE_PREVIEW=1 to open the interactive battle window")
         }
+        try requireLocalBattleMusicFiles(BattleEngineProcess.resourceDirectory,
+                                         "GoldSilverWildBattleIntro.wav", "GoldSilverWildBattleLoop.wav")
         defer { cleanup() }
         let mode: BattleMode = ProcessInfo.processInfo.environment["PTB_BATTLE_PREVIEW_MODE"] == "doubles" ? .doubles : .singles
         let (a,b,_,_) = try await pair(mode:mode,decisionTimeLimit:1800)

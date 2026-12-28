@@ -20,7 +20,9 @@ import XCTest
         XCTAssertEqual(shown,[0]);XCTAssertFalse(p.completed)
     }
     func testChampionTrackMatchesProvidedAudioFramesAndRepeatsWithoutTrimming()throws {
-        let directory=BattleEngineProcess.resourceDirectory,track=try BattleMusicTrack(directory:directory,cue:.championVictory)
+        let directory=BattleEngineProcess.resourceDirectory
+        try requireLocalBattleMusicFiles(directory, "RubySapphireChampionVictory.wav")
+        let track=try BattleMusicTrack(directory:directory,cue:.championVictory)
         XCTAssertEqual(track.intro.frameLength,2178255);XCTAssertEqual(track.intro.format.sampleRate,44100)
         XCTAssertEqual(track.intro.format.channelCount,2);XCTAssertTrue(track.loop === track.intro)
         let root=BattleEngineProcess.sourceRoot
@@ -29,7 +31,10 @@ import XCTest
         XCTAssertEqual(SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined(),meta["wavSHA256"] as? String)
     }
     func testRedBattleTrackMatchesSeparateProvidedAudioAndLoopsAtOriginalRate()throws {
-        let directory=BattleEngineProcess.resourceDirectory,track=try BattleMusicTrack(directory:directory,cue:.championBattle)
+        let directory=BattleEngineProcess.resourceDirectory
+        try requireLocalBattleMusicFiles(directory, "RubySapphireChampionBattle.wav", "RubySapphireChampionVictory.wav")
+        try requireLocalBattleMusicFiles(BattleEngineProcess.sourceRoot, "music/RubySapphireChampionBattle.ogg")
+        let track=try BattleMusicTrack(directory:directory,cue:.championBattle)
         XCTAssertEqual(track.intro.frameLength,4119954);XCTAssertEqual(track.intro.format.sampleRate,44100)
         XCTAssertEqual(track.intro.format.channelCount,2);XCTAssertTrue(track.loop === track.intro)
         let root=BattleEngineProcess.sourceRoot

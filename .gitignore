@@ -43,4 +43,15 @@ docs/releases/*
 BattleEngine/node_modules/
 BattleEngine/runtime/
 
+# Local battle music recordings
+BattleEngine/BattleRevolutionPlayerLost.wav
+BattleEngine/GoldSilverTrainerVictoryIntro.wav
+BattleEngine/GoldSilverTrainerVictoryLoop.wav
+BattleEngine/GoldSilverWildBattleIntro.wav
+BattleEngine/GoldSilverWildBattleLoop.wav
+BattleEngine/RubySapphireChampionBattle.wav
+BattleEngine/RubySapphireChampionVictory.wav
+BattleEngine/music/RubySapphireChampionBattle.ogg
+BattleEngine/music/RubySapphireChampionVictory.ogg
+
 code-report/
