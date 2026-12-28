@@ -203,7 +203,7 @@ import SwiftUI
               let cue=resolvedMusicCue else{stopMusic();return}
         if player?.cue==cue && (player?.isPlayingOrStarting==true || !cue.repeats){return}
         stopMusic()
-        player = BattleMusicPlayer(directory: BattleEngineProcess.resourceDirectory, volume: audioSettings.volume, cue: cue)
+        player = BattleMusicPlayer(volume: audioSettings.volume, cue: cue)
         player?.play()
     }
     private func stopMusic(){player?.stop();player=nil}

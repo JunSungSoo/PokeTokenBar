@@ -1,8 +1,60 @@
+import AVFoundation
 import XCTest
 @testable import PokeTokenBar
 
 @MainActor
 final class BattleMusicPlaybackTests: XCTestCase {
+    func testTrackFallsBackToACompleteLocalRecording() throws {
+        let bundled = try musicFixtureDirectory()
+        let local = try musicFixtureDirectory()
+        try writeSilentWave("GoldSilverWildBattleIntro.wav", frames: 16, to: bundled)
+        try writeSilentWave("GoldSilverWildBattleIntro.wav", frames: 64, to: local)
+        try writeSilentWave("GoldSilverWildBattleLoop.wav", frames: 96, to: local)
+
+        let localTrack = try BattleMusicTrack(directory: bundled, cue: .battle, localDirectory: local)
+        XCTAssertEqual(localTrack.intro.frameLength, 64)
+        XCTAssertEqual(localTrack.loop?.frameLength, 96)
+
+        try writeSilentWave("GoldSilverWildBattleLoop.wav", frames: 32, to: bundled)
+        let bundledTrack = try BattleMusicTrack(directory: bundled, cue: .battle, localDirectory: local)
+        XCTAssertEqual(bundledTrack.intro.frameLength, 16)
+        XCTAssertEqual(bundledTrack.loop?.frameLength, 32)
+    }
+
+    func testLocalSingleFileCuesKeepTheirPlaybackModes() throws {
+        let bundled = try musicFixtureDirectory()
+        let local = try musicFixtureDirectory()
+        try writeSilentWave("BattleRevolutionPlayerLost.wav", frames: 64, to: local)
+        try writeSilentWave("RubySapphireChampionBattle.wav", frames: 96, to: local)
+        try writeSilentWave("RubySapphireChampionVictory.wav", frames: 128, to: local)
+
+        let defeat = try BattleMusicTrack(directory: bundled, cue: .playerLost, localDirectory: local)
+        XCTAssertEqual(defeat.intro.frameLength, 64)
+        XCTAssertNil(defeat.loop)
+        let battle = try BattleMusicTrack(directory: bundled, cue: .championBattle, localDirectory: local)
+        XCTAssertEqual(battle.intro.frameLength, 96)
+        XCTAssertTrue(battle.loop === battle.intro)
+        let victory = try BattleMusicTrack(directory: bundled, cue: .championVictory, localDirectory: local)
+        XCTAssertEqual(victory.intro.frameLength, 128)
+        XCTAssertTrue(victory.loop === victory.intro)
+    }
+
+    private func musicFixtureDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        return directory
+    }
+
+    private func writeSilentWave(_ name: String, frames: AVAudioFrameCount, to directory: URL) throws {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        buffer.frameLength = frames
+        try XCTUnwrap(buffer.floatChannelData)[0].initialize(repeating: 0, count: Int(frames))
+        let file = try AVAudioFile(forWriting: directory.appendingPathComponent(name), settings: format.settings)
+        try file.write(from: buffer)
+    }
+
     func testBlockedMusicStopLeavesMainActorResponsiveAndSkipsCancelledCue() async {
         let oldStarted = expectation(description: "Old cue starts")
         let stopEntered = expectation(description: "Old cue enters a blocked stop")

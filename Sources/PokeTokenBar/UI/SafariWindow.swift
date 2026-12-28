@@ -307,7 +307,7 @@ struct SafariView: View {
         guard playsMusic, let session = store.safariSession, session.phase != .finished else { music?.stop(); music = nil; return }
         guard music?.isPlayingOrStarting != true else { return }
         music?.stop()
-        let player = BattleMusicPlayer(directory: BattleEngineProcess.resourceDirectory, volume: audio.volume)
+        let player = BattleMusicPlayer(volume: audio.volume)
         player.play()
         music = player
     }

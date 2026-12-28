@@ -713,6 +713,31 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
         m.didFinishPresentation();XCTAssertEqual(controller.resolvedMusicCue,.championVictory)
         try m.offerChampionReward();XCTAssertNil(controller.resolvedMusicCue)
     }
+
+    func testEliteFourUsesRegularBattleMusicInSinglesAndDoubles() async throws {
+        for mode in BattleMode.allCases {
+            let fixture = try fixture(testControls: true)
+            let source = try ChallengeEncounterCatalog.load(mode: mode)
+            let lorelei = try XCTUnwrap(source.encounters.first { $0.id == "lorelei" })
+            let encounter = ChallengeEncounterCatalog.Encounter(id: lorelei.id, index: 0, nameKo: lorelei.nameKo,
+                                                                 phase: lorelei.phase, team: lorelei.team)
+            let save = ChallengeRunStore(url: fixture.save.url, mode: mode)
+            let catalog = ChallengeEncounterCatalog(version: "elite-music-test", encounters: [encounter], mode: mode)
+            let session = try ChallengeBattleSession(save: save, catalog: catalog, testControlsEnabled: true)
+            let model = ChallengeUIModel(store: fixture.store, session: session, provider: fixture.provider,
+                                         itemMemory: fixture.itemMemory, itemUsage: fixture.itemUsage)
+            model.isOpen = true
+            defer { model.close() }
+            let controller = ChallengeWindowController(model: model, identity: .init(nickname:"Test",code:"test",nonce:"test"),
+                                                       allowsAudio: false, activity: ChallengeActivity())
+            for index in 0..<6 { model.select("owned-\(index)") }
+            await model.start()
+            beginPrepared(model)
+            _ = try await wait(model)
+            XCTAssertEqual(controller.resolvedMusicCue, .battle, mode.rawValue)
+        }
+    }
+
     func testChampionAwardPersistsOnlyWinningIndividualsAndIsIdempotent()async throws {
         let m=try fixture();defer{m.close()}
         let ids=(0..<6).map{"owned-\($0)"}

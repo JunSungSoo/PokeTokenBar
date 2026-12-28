@@ -80,6 +80,8 @@ The battle tab shows the selected opponent with a checkmark / Selected label. It
 
 ## Audio and effects
 
+Public builds keep music files outside the app bundle. The battle, Challenge and Safari players can read authorized local WAV files in `Application Support/PokeTokenBar/BattleMusic` (or `BattleMusic` under `PTB_STATE_DIR`). A two-file track uses its intro and loop from the same directory. Battle effects use the bundled assets and their own volume slider.
+
 The Gold / Silver **Johto Wild Pokémon Battle (Day)** archive recording defaults to 35% volume and can be muted. The header's slider button opens a localized 0–100% volume control; changes update the current mixer immediately and persist across battles and app restarts (`battleMusicVolume`). A saved zero remains silent on the next battle. The original recorded intro plays once, then its tagged battle section repeats on one audio node without replaying the intro or a fade. PCM assets, source URL, exact loop frames and hashes are documented in `BattleEngine/music/README.md` and `wild-battle-source.json`. Playback stops on terminal outcomes and disconnect; it restarts with the match.
 
 Sprites stand five points above the shadow center. Their lower-quarter visible stance is horizontally centered over the ellipse, rather than centering a bounding box distorted by asymmetric tails. One opacity/duration-weighted anchor across all animation frames preserves floating and pose motion in both singles and doubles.

@@ -17,9 +17,24 @@ enum BattleMusicCue: Sendable {
 struct BattleMusicTrack {
     let intro: AVAudioPCMBuffer
     let loop: AVAudioPCMBuffer?
-    init(directory: URL, cue: BattleMusicCue = .battle) throws {
+    init(directory: URL, cue: BattleMusicCue = .battle, localDirectory: URL? = nil) throws {
+        let fullTrack: String?
+        switch cue {
+        case .championBattle: fullTrack = "RubySapphireChampionBattle.wav"
+        case .championVictory: fullTrack = "RubySapphireChampionVictory.wav"
+        default: fullTrack = nil
+        }
+        let introName = fullTrack ?? (cue == .playerLost ? "BattleRevolutionPlayerLost.wav" : cue.prefix + "Intro.wav")
+        let loopName = fullTrack == nil && cue.repeats ? cue.prefix + "Loop.wav" : nil
+        let requiredFiles = [introName, loopName].compactMap { $0 }
+        let trackDirectory = [directory, localDirectory].compactMap { $0 }.first { candidate in
+            requiredFiles.allSatisfy { name in
+                FileManager.default.isReadableFile(atPath: candidate.appendingPathComponent(name).path)
+            }
+        } ?? directory
+
         func load(_ name: String) throws -> AVAudioPCMBuffer {
-            let file = try AVAudioFile(forReading:directory.appendingPathComponent(name))
+            let file = try AVAudioFile(forReading: trackDirectory.appendingPathComponent(name))
             guard file.length > 0, file.length <= Int64(UInt32.max),
                   let buffer = AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:AVAudioFrameCount(file.length)) else {
                 throw BattleFailure.invalidMessage
@@ -27,14 +42,8 @@ struct BattleMusicTrack {
             try file.read(into:buffer)
             return buffer
         }
-        let fullTrack:String?
-        switch cue {
-        case .championBattle:fullTrack="RubySapphireChampionBattle.wav"
-        case .championVictory:fullTrack="RubySapphireChampionVictory.wav"
-        default:fullTrack=nil
-        }
-        intro = try load(fullTrack ?? (cue == .playerLost ? "BattleRevolutionPlayerLost.wav" : cue.prefix + "Intro.wav"))
-        loop = fullTrack != nil ? intro:cue.repeats ? try load(cue.prefix + "Loop.wav") : nil
+        intro = try load(introName)
+        loop = fullTrack != nil ? intro : try loopName.map(load)
         if let loop, intro.format != loop.format { throw BattleFailure.invalidMessage }
     }
     func schedule(on node: AVAudioPlayerNode, completion: @escaping @Sendable () -> Void = {}) {
@@ -64,8 +73,8 @@ private final class EngineBattleMusicPlayback: BattleMusicPlayback {
         get { Double(engine.mainMixerNode.outputVolume) }
         set { engine.mainMixerNode.outputVolume = Float(newValue) }
     }
-    init(directory: URL, cue: BattleMusicCue) throws {
-        track = try BattleMusicTrack(directory: directory, cue: cue)
+    init(directory: URL, cue: BattleMusicCue, localDirectory: URL?) throws {
+        track = try BattleMusicTrack(directory: directory, cue: cue, localDirectory: localDirectory)
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: track.intro.format)
     }
@@ -160,9 +169,17 @@ final class BattleMusicPlayer {
         }
     }
 
+    convenience init(volume: Double = 0.35, cue: BattleMusicCue = .battle) {
+        let directory = BattleEngineProcess.resourceDirectory
+        self.init(cue: cue, volume: volume) {
+            let localDirectory = AppStatePaths.directory().appendingPathComponent("BattleMusic", isDirectory: true)
+            return try EngineBattleMusicPlayback(directory: directory, cue: cue, localDirectory: localDirectory)
+        }
+    }
+
     convenience init(directory: URL, volume: Double = 0.35, cue: BattleMusicCue = .battle) {
         self.init(cue: cue, volume: volume) {
-            try EngineBattleMusicPlayback(directory: directory, cue: cue)
+            try EngineBattleMusicPlayback(directory: directory, cue: cue, localDirectory: nil)
         }
     }
 
