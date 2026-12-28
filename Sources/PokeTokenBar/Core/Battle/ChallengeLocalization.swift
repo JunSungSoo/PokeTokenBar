@@ -35,11 +35,33 @@ extension L {
 
     var challengeTestData:String {t("테스트 데이터 · 실제 보유 목록의 사본","Test data · Copy of your collection","テストデータ・所持一覧のコピー","Datos de prueba · Copia de tu colección","Données de test · Copie de la collection","Dados de teste · Cópia da coleção","Testdaten · Kopie deiner Sammlung","Тестовые данные · Копия коллекции")}
 
-    var challengeShinyReward:String {t("챔피언 보상 · 이로치 변경","Champion reward · Shiny conversion","王者報酬・色違いに変更","Recompensa de campeón · Variocolor","Récompense du champion · Chromatique","Recompensa de campeão · Shiny","Champion-Belohnung · Schillernd","Награда чемпиона · Шайни")}
-    var challengeShinyHint:String {t("졸업한 포켓몬 한 마리를 선택해 이로치로 변경하세요. 클리어마다 한 번 받을 수 있습니다.","Choose one graduated Pokémon to make Shiny. Claim once per completed challenge.","育成済みの1匹を色違いにできます。クリアごとに1回受け取れます。","Elige un Pokémon graduado para volverlo variocolor. Una vez por desafío completado.","Choisis un Pokémon élevé à rendre chromatique. Une récompense par défi terminé.","Escolha um Pokémon formado para torná-lo Shiny. Uma vez por desafio concluído.","Wähle ein fertig trainiertes Pokémon aus. Einmal pro abgeschlossenem Durchlauf.","Выберите одного выращенного покемона. Одна награда за прохождение.")}
-    var challengeShinyApply:String {t("이로치로 변경하고 닫기","Make Shiny and close","色違いにして閉じる","Hacer variocolor y cerrar","Rendre chromatique et fermer","Tornar Shiny e fechar","Schillernd machen und schließen","Сделать шайни и закрыть")}
-    var challengeShinyLater:String {t("나중에 받기","Claim later","あとで受け取る","Recibir después","Recevoir plus tard","Receber depois","Später abholen","Получить позже")}
-    var challengeShinyEmpty:String {t("변경할 수 있는 졸업 포켓몬이 없습니다. 이미 이로치이거나 놓아준 포켓몬은 선택할 수 없습니다. 보상은 보관됩니다.","No eligible graduates. Shiny or released Pokémon cannot be selected. Your reward is saved.","対象がいません。色違いや逃がした個体は選べません。報酬は保存されます。","No hay candidatos. Los variocolor o liberados no se pueden elegir. La recompensa se conserva.","Aucun candidat. Les Pokémon chromatiques ou relâchés sont exclus. La récompense est conservée.","Nenhum candidato. Shiny ou liberados não podem ser escolhidos. A recompensa fica salva.","Keine passenden Pokémon. Schillernde und freigelassene sind ausgeschlossen. Die Belohnung bleibt gespeichert.","Нет подходящих покемонов. Шайни и отпущенные исключены. Награда сохранится.")}
+    var challengeChampionPrize: String {
+        t("챌린지 우승 보상", "Challenge champion rewards", "チャレンジ優勝報酬",
+          "Recompensas de campeón", "Récompenses du champion", "Recompensas de campeão",
+          "Belohnungen für den Sieg", "Награды чемпиона")
+    }
+    var challengeChampionCurrency: String {
+        let amount = Double(ChallengeChampionReward.shopTokens) / 1_000_000_000
+        let label = amount.formatted(.number.locale(lang.displayLocale).precision(.fractionLength(1))) + "B"
+        return t("상점 재화 \(label)", "\(label) shop currency", "ショップ通貨 \(label)",
+                 "\(label) de saldo de tienda", "\(label) de crédit boutique", "\(label) em saldo da loja",
+                 "\(label) Shop-Guthaben", "\(label) на покупки в магазине")
+    }
+    var challengeChampionPokemonHint: String {
+        t("최초 진화 단계 한 마리를 선택하세요. 현재 포켓몬이 졸업하면 Lv.1부터 육성을 시작합니다.",
+          "Choose a Pokémon in its first stage. It starts at Lv. 1 after your current Pokémon graduates.",
+          "進化前の1匹を選んでください。今のポケモンの育成が終わると、Lv. 1から育成できます。",
+          "Elige un Pokémon en su primera etapa. Empezará al nivel 1 cuando se gradúe el actual.",
+          "Choisissez un Pokémon au premier stade. Il commencera au niveau 1 après la fin de l’élevage en cours.",
+          "Escolha um Pokémon no primeiro estágio. Ele começa no nível 1 após a formatura do atual.",
+          "Wähle ein Pokémon auf seiner ersten Entwicklungsstufe. Es beginnt auf Level 1 nach Abschluss des aktuellen Trainings.",
+          "Выберите покемона на первой стадии. Он начнёт с уровня 1 после окончания тренировки текущего покемона.")
+    }
+    var challengePrizeClaim: String {
+        t("우승 보상 받기", "Claim champion rewards", "優勝報酬を受け取る", "Recibir premios",
+          "Recevoir les récompenses", "Receber recompensas", "Belohnungen abholen", "Забрать награды")
+    }
+    var challengePrizeLater:String {t("나중에 받기","Claim later","あとで受け取る","Recibir después","Recevoir plus tard","Receber depois","Später abholen","Получить позже")}
 
     var challengeChampion:String {t("챌린지 챔피언","Challenge champion","チャレンジ王者","Campeón del desafío","Champion du défi","Campeão do desafio","Herausforderungs-Champion","Чемпион испытания")}
     var challengeClose:String {t("닫기","Close","閉じる","Cerrar","Fermer","Fechar","Schließen","Закрыть")}

@@ -122,6 +122,7 @@ struct PokemonProfile: Codable, Sendable, Equatable {
     var friendshipGrowthCredit: Int? = nil
     var friendshipCandyRewardClaimed: Bool? = nil
     var floatingFriendshipSeconds: TimeInterval? = nil
+    var startsAtLevelOne: Bool? = nil
 
     static let startingFriendship = 70
     static let maximumFriendship = 255
@@ -150,7 +151,7 @@ struct PokemonProfile: Codable, Sendable, Equatable {
     }
 
     static func generate(seed: UInt64, growthTokens: Int = 0,
-                         instanceID: String = UUID().uuidString) -> PokemonProfile {
+                         instanceID: String = UUID().uuidString, startsAtLevelOne: Bool = false) -> PokemonProfile {
         var random = ProfileRNG(seed: seed)
         let ivs = PokemonIVs(
             hp: Int(random.next() % 32),
@@ -167,9 +168,9 @@ struct PokemonProfile: Codable, Sendable, Equatable {
             abilitySlot: nil,
             abilityName: nil,
             abilityIsHidden: false,
-            level: 5,
+            level: startsAtLevelOne ? 1 : 5,
             growthTokens: max(0, growthTokens),
-            moves: [])
+            moves: [], startsAtLevelOne: startsAtLevelOne ? true : nil)
     }
 
     /// Ditto's disguise is a different species identity, not an evolution. Keep the individual
@@ -270,7 +271,9 @@ struct PokemonProfile: Codable, Sendable, Equatable {
         let previousCredit = friendshipGrowthCredit ?? Self.friendshipGrowthCredit(for: Double(growthTokens) / Double(total))
         growthTokens = min(SaveTransfer.maxTokenValue, max(growthTokens, max(0, candidate)))
         let progress = min(1, Double(growthTokens) / Double(total))
-        level = min(100, max(level, max(5, 5 + Int((progress * 95).rounded(.down)))))
+        let startingLevel = startsAtLevelOne == true ? 1 : 5
+        let earnedLevel = startingLevel + Int((progress * Double(100 - startingLevel)).rounded(.down))
+        level = min(100, max(level, earnedLevel))
         guard friendship != nil else { return false }
         let credit = max(previousCredit, Self.friendshipGrowthCredit(for: progress))
         friendshipGrowthCredit = credit
@@ -289,7 +292,7 @@ struct PokemonProfile: Codable, Sendable, Equatable {
         if let seconds = floatingFriendshipSeconds, !(0..<3600).contains(seconds) {
             floatingFriendshipSeconds = nil
         }
-        level = min(100, max(5, level))
+        level = min(100, max(startsAtLevelOne == true ? 1 : 5, level))
         growthTokens = min(SaveTransfer.maxTokenValue, max(0, growthTokens))
         ivs.hp = min(31, max(0, ivs.hp))
         ivs.attack = min(31, max(0, ivs.attack))

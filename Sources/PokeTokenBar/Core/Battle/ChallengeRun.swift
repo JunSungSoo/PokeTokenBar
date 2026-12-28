@@ -67,7 +67,10 @@ struct ChallengeCheckpoint: Codable, Sendable {
     var pendingDecision: BattleDecision?
 }
 struct ChallengeChampionReward:Codable,Sendable {
+    static let shopTokens = 5_000_000_000
+    static let shinyDewCount = 3
     var recipientID:String? = nil
+    var choice: ChallengePrizeChoice? = nil
     var claimed=false
 }
 struct ChallengeRun: Codable, Sendable, Identifiable {
@@ -184,7 +187,10 @@ enum ChallengeReward {
             guard Set(snapshot.map(\.id)).count==snapshot.count,snapshot.allSatisfy({(1...3).contains($0.remaining)}) else{throw ChallengeFailure.invalidState}
         }
         if let reward=run.championReward {
-            guard run.phase == .cleared,reward.recipientID != "",!reward.claimed || reward.recipientID != nil else{throw ChallengeFailure.invalidState}
+            guard run.phase == .cleared, reward.recipientID != "",
+                  reward.choice.map({ ChallengePrizeCatalog.contains($0.speciesID) }) != false,
+                  reward.choice == nil || reward.recipientID == nil,
+                  !reward.claimed || reward.recipientID != nil || reward.choice != nil else { throw ChallengeFailure.invalidState }
         }
         if run.phase == .battling,run.checkpoint==nil {throw ChallengeFailure.invalidState}
     }
@@ -377,14 +383,17 @@ enum ChallengeReward {
         guard var next=run,next.phase == .cleared,next.championReward?.claimed != true else{throw ChallengeFailure.invalidReward}
         if next.championReward==nil{next.championReward=ChallengeChampionReward();try commit(next)}
     }
-    func prepareChampionShinyReward(recipientID:String)throws {
+    func prepareChampionPrize(_ choice: ChallengePrizeChoice) throws {
         guard var next=run,next.phase == .cleared,next.championReward != nil,
-              next.championReward?.claimed != true,!recipientID.isEmpty else{throw ChallengeFailure.invalidReward}
-        next.championReward?.recipientID=recipientID;try commit(next)
+              next.championReward?.claimed != true, ChallengePrizeCatalog.contains(choice.speciesID) else { throw ChallengeFailure.invalidReward }
+        if next.championReward?.choice == choice { return }
+        next.championReward?.recipientID = nil
+        next.championReward?.choice = choice
+        try commit(next)
     }
-    func finishChampionShinyReward()throws {
+    func finishChampionReward()throws {
         guard var next=run,next.phase == .cleared,next.championReward?.claimed==false,
-              next.championReward?.recipientID != nil else{throw ChallengeFailure.invalidReward}
+              next.championReward?.choice != nil || next.championReward?.recipientID != nil else { throw ChallengeFailure.invalidReward }
         next.championReward?.claimed=true;try commit(next)
     }
     func forfeit()throws {

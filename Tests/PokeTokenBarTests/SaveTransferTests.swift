@@ -560,7 +560,8 @@ final class SaveTransferTests: XCTestCase {
                                      "representativeSpeciesID", "representativeForm", "secondFloatingPet",
                                      "thirdFloatingPet", "dex", "recentPokemonIDs", "friendshipBattleReceipts",
                                      "collectedFinals", "inventory", "safariSession",
-                                     "notifiedDexCompletions", "dexCompletionsSeeded", "challengeShinyClaims"]
+                                     "notifiedDexCompletions", "dexCompletionsSeeded", "challengeShinyClaims",
+                                     "challengeChampionClaims", "pendingChampionPokemon"]
         let deviceLedger: Set<String> = ["installBaselineSet", "claimedTodayTokensByProvider", "lastDate"]
         // Shiny claims travel with the imported Dex; cash claims merge to prevent duplicate credits.
         let accountLedger: Set<String> = ["candyGrantTier", "candyWindowEpoch", "candyFeatureSeeded", "challengeCashClaims"]

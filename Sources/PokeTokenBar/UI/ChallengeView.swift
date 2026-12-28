@@ -31,7 +31,7 @@ import SwiftUI
                     onPlaybackBusy:{model.playbackBusyChanged($0)})
                     .id(model.run?.encounterIndex)
             } else if model.screen == .championReward {
-                ChallengeShinyRewardView(model:model,onClose:onClose)
+                ChallengeChampionPrizeView(model: model, onClose: onClose)
             } else {
                 header
                 if let text=model.buffSummary{Text(text).font(.caption).foregroundStyle(.orange).padding(.horizontal,16).padding(.bottom,8)}

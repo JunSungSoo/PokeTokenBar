@@ -1295,6 +1295,15 @@ final class CompanionStore {
         isHatchRetryDelayed = false
         // eggTier 는 손대지 않는다 — 여기 도달했다는 건 활성 포켓몬이 있었다는 뜻이라 보증은 이미 nil 이다
         // (부화가 소비, 디스크/불러오기는 sanitized 가 정규화). 소비 지점은 hatchCore 한 곳으로 유지한다.
+        var next = state
+        if let prizeLine = activateNextChampionPokemon(in: &next) {
+            state = next
+            currentLine = prizeLine
+            prefetchedLineID = nil
+            displayState = .idle
+            if detailProvider != nil { Task { await loadPokemonDetails(speciesID: prizeLine.baseID) } }
+            return
+        }
         // "알을 받는 순간" 즉시 프리패칭 시작 — 다음 부화의 종·라인·스프라이트 예열.
         Task { await self.ensureEggPrefetch() }
     }
@@ -1451,7 +1460,7 @@ final class CompanionStore {
         shinyMedicineGraduationCount >= ShinyMedicine.requiredGraduates
     }
 
-    var shinyMedicineTargets: [DexEntry] { championShinyTargets }
+    var shinyMedicineTargets: [DexEntry] { state.dex.filter { !$0.isReleased && !$0.isShiny } }
 
     @discardableResult
     func useShinyMedicine(entryID: String) -> Bool {
@@ -1490,7 +1499,12 @@ final class CompanionStore {
     /// Spendable currency includes challenge receipts; lifetime usage/growth remain unchanged.
     /// Purchases increase spentTokens without consuming the per-run receipts.
     var availableTokens: Int {
-        let bonus=(state.challengeCashClaims ?? [:]).values.reduce(0) { min(SaveTransfer.maxTokenValue,$0+max(0,min(500_000_000,$1))) }
+        let prizeCount = min(state.challengeChampionClaims?.count ?? 0,
+                             SaveTransfer.maxTokenValue / ChallengeChampionReward.shopTokens)
+        let championCredit = prizeCount * ChallengeChampionReward.shopTokens
+        let bonus = (state.challengeCashClaims ?? [:]).values.reduce(championCredit) { total, amount in
+            min(SaveTransfer.maxTokenValue, total + max(0, min(500_000_000, amount)))
+        }
         return max(0,state.usedSinceInstall+bonus-state.spentTokens)
     }
 
@@ -2107,7 +2121,13 @@ final class CompanionStore {
         let generation = activeGeneration
         isHatching = true
         defer { isHatching = false }
-        if let line = try? await provider.line(baseSpeciesID: a.baseID) {
+        let loadedLine: EvoLine?
+        if a.profile?.startsAtLevelOne == true, let prizeLine = ChallengePrizeCatalog.line(for: a.baseID) {
+            loadedLine = prizeLine
+        } else {
+            loadedLine = try? await provider.line(baseSpeciesID: a.baseID)
+        }
+        if let line = loadedLine {
             // await 중 사용량·민트 등 활성 상태는 계속 바뀔 수 있다. 요청 당시 스냅샷을 다시 쓰지 말고
             // 같은 개체가 아직 활성인 경우에만 최신 상태를 정규화한다.
             guard activeGeneration == generation,
@@ -2791,22 +2811,48 @@ final class CompanionStore {
         try JSONEncoder().encode(next).write(to:fileURL,options:.atomic)
         state=next
     }
-    var championShinyTargets:[DexEntry] {state.dex.filter{!$0.isReleased && !$0.isShiny}}
-    /// Collection mutation and claim ledger are one atomic transaction. Retries are idempotent.
-    func claimChallengeShiny(runID:String,entryID:String)throws {
-        guard !runID.isEmpty else{throw ChallengeFailure.invalidReward}
-        if let claimed=state.challengeShinyClaims?[runID] {
-            guard claimed==entryID else{throw ChallengeFailure.invalidReward};return
+    /// Cash, Dew, Pokémon and their per-run receipt share one save.
+    func claimChallengeChampionPrize(_ run: ChallengeRun) throws {
+        guard run.phase == .cleared, run.championReward?.claimed == false,
+              let choice = run.championReward?.choice, ChallengePrizeCatalog.contains(choice.speciesID),
+              !run.id.isEmpty, state.challengeShinyClaims?[run.id] == nil else { throw ChallengeFailure.invalidReward }
+        if let receipt = state.challengeChampionClaims?[run.id] {
+            guard receipt == choice else { throw ChallengeFailure.invalidReward }
+            return
         }
-        guard let index=state.dex.firstIndex(where:{$0.id==entryID}),
-              championShinyTargets.contains(where:{$0.id==entryID}) else{throw ChallengeFailure.invalidReward}
-        var next=state
-        next.dex[index].isShiny=true
-        next.recordPokemonUse([entryID])
-        var claims=next.challengeShinyClaims ?? [:];claims[runID]=entryID;next.challengeShinyClaims=claims
-        try JSONEncoder().encode(next).write(to:fileURL,options:.atomic)
-        state=next;refreshRepresentativeSubject()
+        let (dewCount, overflow) = max(0, itemCount(.shinyMedicine))
+            .addingReportingOverflow(ChallengeChampionReward.shinyDewCount)
+        guard !overflow else { throw ChallengeFailure.invalidReward }
+
+        var next = state
+        next.inventory[ItemKind.shinyMedicine.rawValue] = dewCount
+        var receipts = next.challengeChampionClaims ?? [:]
+        receipts[run.id] = choice
+        next.challengeChampionClaims = receipts
+        next.pendingChampionPokemon = (next.pendingChampionPokemon ?? []) + [choice]
+        try JSONEncoder().encode(next).write(to: fileURL, options: .atomic)
+        state = next
     }
+
+    private func activateNextChampionPokemon(in next: inout CompanionState) -> EvoLine? {
+        guard let choice = next.pendingChampionPokemon?.first,
+              let line = ChallengePrizeCatalog.line(for: choice.speciesID) else { return nil }
+        let plan = makeEvolutionPlan(from: line.tree, baseID: choice.speciesID)
+        let nature = PokemonNature.allCases[Int(rng.next() % UInt64(PokemonNature.allCases.count))]
+        let form = PokemonForm.resolved(baseID: choice.speciesID, form: nil)
+        var profile = PokemonProfile.generate(seed: rng.next(), startsAtLevelOne: true)
+        profile.friendship = PokemonProfile.startingFriendship
+        if let details = pokemonDetailsByID[choice.speciesID] { profile.enrich(with: details, form: form) }
+        next.active = MonState(baseID: choice.speciesID, pathIDs: [choice.speciesID], plannedPathIDs: plan,
+                              stageIndex: 0, usedAtStage: 0, rarity: line.rarity, totalForms: plan.count,
+                              isShiny: choice.isShiny, nature: nature, profile: profile,
+                              hasGrowthBoost: next.hasCollectedFinal(forBaseID: choice.speciesID), form: form)
+        next.pendingChampionPokemon?.removeFirst()
+        next.pendingHatchID = nil
+        next.pendingForm = nil
+        return line
+    }
+
     /// Award exact winning individuals; commit the full collection atomically before publishing.
     func markChallengeChampions(ids:Set<String>,date:Date=Date())throws {
         var next=state,changed=false

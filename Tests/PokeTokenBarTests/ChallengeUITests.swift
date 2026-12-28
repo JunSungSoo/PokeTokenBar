@@ -10,7 +10,7 @@ private struct ChallengeUIProvider:PokeProviding,PokemonDetailProviding {
     func baseSpeciesIndex()async throws->[BaseSpecies]{[]}
     func baseSpecies(id:Int)async throws->BaseSpecies?{nil}
     func pokemonDetails(speciesID:Int)async throws->PokemonDetails {
-        let p=Self.species[speciesID]!
+        guard let p = Self.species[speciesID] else { throw URLError(.notConnectedToInternet) }
         return PokemonDetails(speciesID:speciesID,name:p.0,height:10,weight:100,baseExperience:100,genderRate:1,types:["normal"],
             baseStats:Dictionary(uniqueKeysWithValues:PokemonStatCalculator.order.map{($0,100)}),
             abilities:[.init(name:p.1,slot:1,isHidden:false)],moves:[.init(name:"return",learnMethods:[.init(method:"machine",level:0)]),.init(name:"protect",learnMethods:[.init(method:"machine",level:0)])])
@@ -747,66 +747,128 @@ private struct IncomingOnlyProvider:PokemonDetailProviding {
         try m.save.accept(resources:try XCTUnwrap(m.run?.resources),decision:nil,winner:0)
         m.synchronizeChampionAward();return m
     }
-    func testChampionCloseAndXOfferOneShinyChoiceThenPersistAcrossReopen()async throws {
-        let m=try await clearedRewardFixture();defer{m.close()}
-        let controller=ChallengeWindowController(model:m,identity:.init(nickname:"Test",code:"test",nonce:"test"),allowsAudio:false,activity:ChallengeActivity())
-        controller.show(present:false);controller.window?.performClose(nil)
-        XCTAssertNotNil(controller.window,"Champion Close and X share this native close handler")
-        XCTAssertEqual(m.screen,.championReward);XCTAssertEqual(m.run?.championReward?.claimed,false)
-        XCTAssertNil(controller.resolvedMusicCue)
-        let pendingID=try XCTUnwrap(m.run?.id)
-        XCTAssertThrowsError(try m.save.start(team:try XCTUnwrap(m.run?.team),catalogVersion:m.session.catalog.version))
-        let targets=Set(m.store.championShinyTargets.map(\.id))
-        XCTAssertFalse(targets.contains("released"));XCTAssertFalse(targets.contains("already-shiny"));XCTAssertTrue(targets.contains("legacy-graduate"))
+    func testChampionCloseOffersPrizeThenPersistsAcrossReopen() async throws {
+        let model = try await clearedRewardFixture()
+        defer { model.close() }
+        let controller = ChallengeWindowController(model: model,
+            identity: .init(nickname: "Test", code: "test", nonce: "test"),
+            allowsAudio: false, activity: ChallengeActivity())
+        controller.show(present: false)
         controller.window?.performClose(nil)
-        XCTAssertNil(controller.window);XCTAssertEqual(ChallengeRunStore(url:m.save.url).run?.id,pendingID)
-        controller.show(present:false);XCTAssertEqual(m.screen,.championReward)
-        m.shinyRewardSelection="owned-6" // A graduate outside the six-member winning team is eligible.
-        try await Task.sleep(for:.milliseconds(350))
-        let view=try XCTUnwrap(controller.window?.contentView)
+        XCTAssertNotNil(controller.window)
+        XCTAssertEqual(model.screen, .championReward)
+        XCTAssertEqual(model.run?.championReward?.claimed, false)
+        XCTAssertNil(controller.resolvedMusicCue)
+        let pendingID = try XCTUnwrap(model.run?.id)
+        XCTAssertThrowsError(try model.save.start(team: XCTUnwrap(model.run?.team), catalogVersion: model.session.catalog.version))
+        controller.window?.performClose(nil)
+        XCTAssertNil(controller.window)
+        XCTAssertEqual(ChallengeRunStore(url: model.save.url).run?.id, pendingID)
+        controller.show(present: false)
+        XCTAssertEqual(model.screen, .championReward)
+        model.championPrizeSpeciesID = 151
+        model.championPrizeIsShiny = true
+        try await Task.sleep(for: .milliseconds(350))
+        let view = try XCTUnwrap(controller.window?.contentView)
         view.layoutSubtreeIfNeeded()
-        let bitmap=try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in:view.bounds))
-        view.cacheDisplay(in:view.bounds,to:bitmap)
-        try XCTUnwrap(bitmap.representation(using:.png,properties:[:])).write(to:URL(fileURLWithPath:"/tmp/ptb-champion-shiny-reward.png"))
-        let before=try XCTUnwrap(m.store.state.dex.first{$0.id=="owned-6"})
-        XCTAssertTrue(m.claimChampionShiny())
-        XCTAssertEqual(m.store.state.dex.first{$0.id=="owned-6"}?.isShiny,true)
-        XCTAssertEqual(m.store.state.dex.first{$0.id=="owned-6"}?.profile,before.profile)
-        XCTAssertEqual(m.store.state.dex.filter{$0.isShiny}.map(\.id).sorted(),["already-shiny","owned-6"])
-        XCTAssertEqual(m.store.state.challengeShinyClaims?[pendingID],"owned-6")
-        XCTAssertEqual(ChallengeRunStore(url:m.save.url).run?.championReward?.claimed,true)
-        XCTAssertFalse(m.claimChampionShiny());XCTAssertThrowsError(try m.store.claimChallengeShiny(runID:pendingID,entryID:"owned-0"))
-        controller.window?.performClose(nil);XCTAssertNil(controller.window)
-        controller.show(present:false);XCTAssertEqual(m.screen,.setup)
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            .write(to: URL(fileURLWithPath: "/tmp/ptb-champion-prize.png"))
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["ko-KR", "en-US"]
+        try VNImageRequestHandler(cgImage: try XCTUnwrap(bitmap.cgImage)).perform([request])
+        let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined().replacingOccurrences(of: " ", with: "")
+        for label in ["5.0B", "반짝이는이슬", "우승보상받기"] { XCTAssertTrue(text.contains(label), text) }
+
+        XCTAssertTrue(model.claimChampionPrize())
+        XCTAssertEqual(model.store.availableTokens, 5_000_000_000)
+        XCTAssertEqual(model.store.itemCount(.shinyMedicine), 3)
+        XCTAssertNil(model.store.state.active)
+        XCTAssertEqual(model.store.state.pendingChampionPokemon, [.init(speciesID: 151, isShiny: true)])
+        XCTAssertEqual(model.store.state.dex.filter(\.isShiny).map(\.id), ["already-shiny"])
+        XCTAssertEqual(ChallengeRunStore(url: model.save.url).run?.championReward?.claimed, true)
+        XCTAssertFalse(model.claimChampionPrize())
+        controller.window?.performClose(nil)
+        XCTAssertNil(controller.window)
+        controller.show(present: false)
+        XCTAssertEqual(model.screen, .setup)
         controller.window?.close()
     }
-    func testShinyClaimCrashBetweenCollectionAndRunCannotGrantSecondPokemon()async throws {
-        let m=try await clearedRewardFixture();defer{m.close()};try m.offerChampionReward()
-        let id=try XCTUnwrap(m.run?.id)
-        try m.save.prepareChampionShinyReward(recipientID:"owned-0")
-        try m.store.claimChallengeShiny(runID:id,entryID:"owned-0")
-        // Simulate process exit before the separate run receipt is acknowledged.
-        let collection=m.save.url.deletingLastPathComponent().appendingPathComponent("collection.json")
-        let suite="ChampionReward.\(UUID())",defaults=try XCTUnwrap(UserDefaults(suiteName:suite))
-        defer{defaults.removePersistentDomain(forName:suite)}
-        let store=CompanionStore(provider:ChallengeUIProvider(),fileURL:collection,defaults:defaults)
-        let session=try ChallengeBattleSession(save:ChallengeRunStore(url:m.save.url),catalog:m.session.catalog)
-        let restored=ChallengeUIModel(store:store,session:session,provider:m.provider)
-        XCTAssertEqual(restored.screen,.championReward);XCTAssertTrue(restored.canClaimChampionShiny)
-        XCTAssertTrue(restored.claimChampionShiny())
-        XCTAssertEqual(store.state.dex.filter{$0.isShiny}.map(\.id).sorted(),["already-shiny","owned-0"])
-        XCTAssertEqual(session.save.run?.championReward?.recipientID,"owned-0");XCTAssertEqual(session.save.run?.championReward?.claimed,true)
+
+    func testChampionPrizeCrashAfterCollectionWriteOnlyAcknowledgesSavedPrize() async throws {
+        let model = try await clearedRewardFixture()
+        defer { model.close() }
+        try model.offerChampionReward()
+        let choice = ChallengePrizeChoice(speciesID: 4, isShiny: false)
+        try model.save.prepareChampionPrize(choice)
+        try model.store.claimChallengeChampionPrize(try XCTUnwrap(model.run))
+
+        let collection = model.save.url.deletingLastPathComponent().appendingPathComponent("collection.json")
+        let suite = "ChampionReward.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = CompanionStore(provider: ChallengeUIProvider(), fileURL: collection, defaults: defaults)
+        let session = try ChallengeBattleSession(save: ChallengeRunStore(url: model.save.url), catalog: model.session.catalog)
+        let restored = ChallengeUIModel(store: store, session: session, provider: model.provider)
+        XCTAssertEqual(restored.screen, .championReward)
+        XCTAssertTrue(restored.championPrizeAlreadyGranted)
+        restored.championPrizeSpeciesID = 151
+        restored.championPrizeIsShiny = true
+        XCTAssertTrue(restored.claimChampionPrize())
+        XCTAssertEqual(store.availableTokens, 5_000_000_000)
+        XCTAssertEqual(store.itemCount(.shinyMedicine), 3)
+        XCTAssertNil(store.state.active)
+        XCTAssertEqual(store.state.pendingChampionPokemon, [choice])
+        XCTAssertEqual(session.save.run?.championReward?.choice, choice)
+        XCTAssertEqual(session.save.run?.championReward?.claimed, true)
     }
-    func testShinyClaimFailedCollectionWriteKeepsEntitlementAndCanRetry()async throws {
-        let m=try await clearedRewardFixture();defer{m.close()};try m.offerChampionReward()
-        m.shinyRewardSelection="owned-6"
-        let file=m.save.url.deletingLastPathComponent().appendingPathComponent("collection.json"),backup=file.appendingPathExtension("backup")
-        try FileManager.default.moveItem(at:file,to:backup);try FileManager.default.createDirectory(at:file,withIntermediateDirectories:false)
-        XCTAssertFalse(m.claimChampionShiny())
-        XCTAssertFalse(try XCTUnwrap(m.store.state.dex.first{$0.id=="owned-6"}).isShiny)
-        XCTAssertNil(m.store.state.challengeShinyClaims);XCTAssertEqual(m.run?.championReward?.claimed,false)
-        try FileManager.default.removeItem(at:file);try FileManager.default.moveItem(at:backup,to:file)
-        XCTAssertTrue(m.claimChampionShiny());XCTAssertTrue(try XCTUnwrap(m.store.state.dex.first{$0.id=="owned-6"}).isShiny)
+
+    func testChampionPrizeFailedCollectionWriteGrantsNothingAndCanRetry() async throws {
+        let model = try await clearedRewardFixture()
+        defer { model.close() }
+        try model.offerChampionReward()
+        model.championPrizeSpeciesID = 151
+        let file = model.save.url.deletingLastPathComponent().appendingPathComponent("collection.json")
+        let backup = file.appendingPathExtension("backup")
+        try FileManager.default.moveItem(at: file, to: backup)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        XCTAssertFalse(model.claimChampionPrize())
+        XCTAssertEqual(model.store.availableTokens, 0)
+        XCTAssertEqual(model.store.itemCount(.shinyMedicine), 0)
+        XCTAssertNil(model.store.state.active)
+        XCTAssertNil(model.store.state.pendingChampionPokemon)
+        XCTAssertEqual(model.run?.championReward?.claimed, false)
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: backup, to: file)
+        XCTAssertTrue(model.claimChampionPrize())
+        XCTAssertEqual(model.store.availableTokens, 5_000_000_000)
+        XCTAssertEqual(model.store.itemCount(.shinyMedicine), 3)
+        XCTAssertNil(model.store.state.active)
+        XCTAssertEqual(model.store.state.pendingChampionPokemon, [.init(speciesID: 151, isShiny: false)])
+    }
+
+    func testLegacyChampionClaimIsAcknowledgedWithoutPayingAgain() async throws {
+        let model = try await clearedRewardFixture()
+        defer { model.close() }
+        try model.offerChampionReward()
+        let runID = try XCTUnwrap(model.run?.id)
+        var oldRun = try XCTUnwrap(model.run)
+        oldRun.championReward = .init(recipientID: "owned-0")
+        try JSONEncoder().encode(oldRun).write(to: model.save.url)
+        let collection = model.save.url.deletingLastPathComponent().appendingPathComponent("collection.json")
+        var oldState = model.store.state
+        oldState.challengeShinyClaims = [runID: "owned-0"]
+        try JSONEncoder().encode(oldState).write(to: collection)
+        let store = CompanionStore(provider: ChallengeUIProvider(), fileURL: collection)
+        let session = try ChallengeBattleSession(save: ChallengeRunStore(url: model.save.url), catalog: model.session.catalog)
+        let restored = ChallengeUIModel(store: store, session: session, provider: model.provider)
+        XCTAssertTrue(restored.championPrizeAlreadyGranted)
+        XCTAssertTrue(restored.claimChampionPrize())
+        XCTAssertEqual(session.save.run?.championReward?.claimed, true)
+        XCTAssertEqual(store.availableTokens, 0)
+        XCTAssertEqual(store.itemCount(.shinyMedicine), 0)
+        XCTAssertNil(store.state.active)
     }
     func testBattleHasOnlySurrenderExitAndApplicationQuitRequiresForfeit() async throws {
         for mode in BattleMode.allCases {

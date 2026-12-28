@@ -161,6 +161,7 @@ Friendship appears beside nature in the <b>Individual</b> section. It affects Re
 <br>Battle controls stay responsive while the background music starts, stops, or switches tracks.
 <br>In battle, the selected move’s type appears in blue if an ability changed it. Hover over the type to see the ability.
 <br>The <a href="assets/screenshot-challenge-recovery.png">Challenge reward and shop screen</a> offers full recovery for one Pokémon as a victory reward. The shop sells a single-Pokémon 50% HP heal for 25 points. Each purchase raises that product’s next price by 2.5 points.
+<br>The <a href="assets/screenshot-challenge-champion-prize.png">Challenge champion reward screen</a> grants 5 billion in shop currency, 3 Shiny Dew, and one first-stage Pokémon of your choice. Choose Normal or Shiny. The Pokémon begins training at Lv. 1 after your current companion graduates.
 </td>
 </tr>
 <tr>

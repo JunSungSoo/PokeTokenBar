@@ -749,6 +749,8 @@ struct CompanionState: Codable, Sendable {
     var safariSession: SafariSession? = nil
     var challengeCashClaims:[String:Int]? = nil
     var challengeShinyClaims:[String:String]? = nil
+    var challengeChampionClaims: [String: ChallengePrizeChoice]? = nil
+    var pendingChampionPokemon: [ChallengePrizeChoice]? = nil
     var friendshipBattleReceipts: Set<String>? = nil
     var recentPokemonIDs: [String] = []
 
@@ -811,6 +813,8 @@ struct CompanionState: Codable, Sendable {
         dex                = c.lenient([Lossy<DexEntry>].self, forKey: .dex, default: []).compactMap(\.value)
         safariSession = c.lenientOptional(SafariSession.self, forKey: .safariSession)
         challengeCashClaims = try? c.decodeIfPresent([String:Int].self,forKey:.challengeCashClaims)
+        challengeChampionClaims = c.lenientOptional([String: ChallengePrizeChoice].self, forKey: .challengeChampionClaims)
+        pendingChampionPokemon = c.lenientOptional([ChallengePrizeChoice].self, forKey: .pendingChampionPokemon)
         challengeShinyClaims = try? c.decodeIfPresent([String:String].self,forKey:.challengeShinyClaims)
         friendshipBattleReceipts = c.lenientOptional(Set<String>.self, forKey: .friendshipBattleReceipts)
         recentPokemonIDs = c.lenient([String].self, forKey: .recentPokemonIDs, default: [])

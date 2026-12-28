@@ -162,6 +162,12 @@ enum SaveTransfer {
         s.usedSinceInstall = clampToken(s.usedSinceInstall)
         s.spentTokens = clampToken(s.spentTokens)
         s.challengeCashClaims=s.challengeCashClaims?.filter{!$0.key.isEmpty && (10_000_000...500_000_000).contains($0.value) && $0.value.isMultiple(of:10_000_000)}
+        if let claims = s.challengeChampionClaims, !ChallengePrizeCatalog.baseSpeciesIDs.isEmpty {
+            s.challengeChampionClaims = claims.filter { !$0.key.isEmpty && ChallengePrizeCatalog.contains($0.value.speciesID) }
+        }
+        if let pending = s.pendingChampionPokemon, !ChallengePrizeCatalog.baseSpeciesIDs.isEmpty {
+            s.pendingChampionPokemon = pending.filter { ChallengePrizeCatalog.contains($0.speciesID) }
+        }
         s.eggUsage = clampToken(s.eggUsage)
         s.claimedTodayTokensByProvider = s.claimedTodayTokensByProvider?.reduce(into: [:]) { result, entry in
             result[entry.key] = clampToken(entry.value)

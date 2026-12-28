@@ -81,7 +81,8 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
             if let encounter{intro.reset(encounter:encounter.id)}
         } catch{report(error)}
     }
-    var shinyRewardSelection=""
+    var championPrizeSpeciesID: Int?
+    var championPrizeIsShiny = false
     var effectsBusy=false
     var isOpen=false
     var newSetup=false
@@ -202,33 +203,47 @@ enum ChallengeScreen {case setup,preparation,resume,loading,battle,reward,result
         guard run.defeatCashTokens==0 || store.state.challengeCashClaims?[run.id]==run.defeatCashTokens else{return}
         newSetup=true;selectedIDs=[];overrides=[:];restoreItems()
     }
-    var canClaimChampionShiny:Bool {
-        guard let run,run.phase == .cleared,run.championReward?.claimed==false,!building else{return false}
-        if let id=run.championReward?.recipientID,store.state.challengeShinyClaims?[run.id]==id{return true}
-        return store.championShinyTargets.contains{$0.id==shinyRewardSelection}
+    var championPrizeAlreadyGranted: Bool {
+        guard let run, let reward = run.championReward else { return false }
+        if let legacyRecipient = reward.recipientID { return store.state.challengeShinyClaims?[run.id] == legacyRecipient }
+        guard let choice = reward.choice else { return false }
+        return store.state.challengeChampionClaims?[run.id] == choice
+    }
+
+    var canClaimChampionPrize: Bool {
+        guard let run, run.phase == .cleared, run.championReward?.claimed == false, !building else { return false }
+        return championPrizeAlreadyGranted || championPrizeSpeciesID.map(ChallengePrizeCatalog.contains) == true
     }
     func offerChampionReward()throws {
         try save.offerChampionReward();session.stop();runningDidEnd();configureChampionReward()
     }
-    func configureChampionReward(){
-        if !store.championShinyTargets.contains(where:{$0.id==shinyRewardSelection}) {
-            let pending=run?.championReward?.recipientID ?? ""
-            shinyRewardSelection=store.championShinyTargets.contains{$0.id==pending} ? pending:""
-        }
+    func configureChampionReward() {
+        guard championPrizeSpeciesID == nil, let choice = run?.championReward?.choice else { return }
+        championPrizeSpeciesID = choice.speciesID
+        championPrizeIsShiny = choice.isShiny
     }
-    @discardableResult func claimChampionShiny()->Bool {
-        guard canClaimChampionShiny,let run else{return false}
-        building=true;problem=false;defer{building=false}
+
+    @discardableResult func claimChampionPrize() -> Bool {
+        guard canClaimChampionPrize else { return false }
+        building = true
+        problem = false
+        defer { building = false }
         do {
-            // After a crash between files, use the collection's already-committed claim.
-            if let recipient=store.state.challengeShinyClaims?[run.id] {
-                guard run.championReward?.recipientID==recipient else{throw ChallengeFailure.invalidReward}
-            } else {
-                try save.prepareChampionShinyReward(recipientID:shinyRewardSelection)
-                try store.claimChallengeShiny(runID:run.id,entryID:shinyRewardSelection)
+            if !championPrizeAlreadyGranted {
+                guard let speciesID = championPrizeSpeciesID else { throw ChallengeFailure.invalidReward }
+                try save.prepareChampionPrize(.init(speciesID: speciesID, isShiny: championPrizeIsShiny))
+                guard let run else { throw ChallengeFailure.invalidReward }
+                try store.claimChallengeChampionPrize(run)
             }
-            try save.finishChampionShinyReward();newChallenge();return true
-        } catch{report(error);return false}
+            try save.finishChampionReward()
+            championPrizeSpeciesID = nil
+            championPrizeIsShiny = false
+            newChallenge()
+            return true
+        } catch {
+            report(error)
+            return false
+        }
     }
     var rewardOptions:[ChallengeRewardKind] {
         guard let run else{return []}
