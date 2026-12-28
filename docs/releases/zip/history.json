@@ -1473,6 +1473,24 @@
         "배틀 음악을 시작하거나 멈추거나 전환할 때 오디오 시스템의 응답이 늦어도 앱 화면과 조작이 멈추지 않도록 수정했습니다.",
         "배틀 창을 닫거나 음악을 음소거하면 아직 시작하지 않은 곡이 나중에 재생되지 않습니다."
       ]
+    },
+    {
+      "date": "2026-12-28",
+      "time": "unknown",
+      "archive": "PokeTokenBar-3.4.5.zip",
+      "version": "3.4.5",
+      "evidence": "Release notes for the signed GitHub update v3.4.5. Publication time and asset checksum are provided by GitHub and the signed update manifest.",
+      "releaseURL": "https://github.com/JunSungSoo/PokeTokenBar/releases/tag/v3.4.5",
+      "turn": null,
+      "title": "Team recovery after Elite Four wins",
+      "commit": null,
+      "artifactAvailable": true,
+      "currentFilename": "PokeTokenBar-3.4.5.zip",
+      "releaseNumber": 2,
+      "changes": [
+        "싱글 17전과 더블 9전의 첫 사천왕을 이긴 뒤부터 승리 보상으로 전체 회복을 선택할 수 있습니다.",
+        "선발대 전원의 HP와 PP를 채우고 상태이상을 해제하며 기절한 포켓몬도 되살립니다. 더블의 대기 포켓몬도 회복합니다."
+      ]
     }
   ],
   "displayOrderWithinDate": "releaseNumberDescending",
