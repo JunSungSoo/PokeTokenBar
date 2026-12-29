@@ -392,7 +392,9 @@ final class BattleCoordinator {
         let playbackAllowance = frame == nil ? 0 : latestFrames.enumerated().map { player, next in
             BattlePresentationEvents(frame: next, language: .en, ownPlayer: player).events
                 .filter { $0.id > previousID }.reduce(0.0) { total,event in
-                    total + max(BattleEffectsLayer.presentationDuration(event),PokeRogueOriginalCatalog.shared.estimatedDuration(event))
+                    // Keep the playback allowance compatible with peers using the previous pace.
+                    let previousDuration = BattleEffectsLayer.presentationDuration(event) * BattleEffectPlayback.speedMultiplier
+                    return total + max(previousDuration, PokeRogueOriginalCatalog.shared.estimatedDuration(event))
                 }
         }.max() ?? 0
         let seconds = decisionTimeLimit + playbackAllowance

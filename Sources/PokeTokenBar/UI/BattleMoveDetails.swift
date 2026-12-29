@@ -65,6 +65,26 @@ struct BattleMoveDetails: View {
     }
 }
 
+struct BattleSpriteTimeline {
+    private let frameEnds: [Double]
+    private let cycleLength: Double
+
+    init(delays: [TimeInterval]) {
+        var end: Double = 0
+        frameEnds = delays.map { delay in
+            end += delay * 1000
+            return end
+        }
+        cycleLength = end
+    }
+
+    func frame(at time: TimeInterval, rate: Double) -> (index: Int, wait: TimeInterval) {
+        let phase = (time * 1000 * rate).truncatingRemainder(dividingBy: cycleLength)
+        let index = frameEnds.firstIndex { phase < $0 } ?? 0
+        return (index, (frameEnds[index] - phase) / (1000 * rate))
+    }
+}
+
 @MainActor
 struct BattlePokemonSprite: View {
     let pokemon: BattleCombatant
@@ -74,6 +94,7 @@ struct BattlePokemonSprite: View {
     var spriteStore: SpriteStore = .shared
     var animated = true
     var bobsWhenStatic = false
+    let battlePlaybackRate: Double?
     @State private var bobUp = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: NSImage?
@@ -81,9 +102,11 @@ struct BattlePokemonSprite: View {
     @State private var frameIndex = 0
     @State private var horizontalCenter: CGFloat = 0.5
     init(pokemon:BattleCombatant,back:Bool,size:CGFloat,pixelScale:CGFloat? = nil,
-         spriteStore:SpriteStore = .shared,animated:Bool = true,bobsWhenStatic:Bool = false) {
+         spriteStore:SpriteStore = .shared,animated:Bool = true,bobsWhenStatic:Bool = false,
+         battlePlaybackRate: Double? = nil) {
         self.pokemon = pokemon; self.back = back; self.size = size
         self.pixelScale = pixelScale; self.spriteStore = spriteStore; self.animated = animated; self.bobsWhenStatic = bobsWhenStatic
+        self.battlePlaybackRate = battlePlaybackRate
         // Seed the same cropped assets used by the task so encounter switches and
         // offscreen rendering do not briefly show a placeholder before onAppear.
         let raw = Self.cachedImage(pokemon:pokemon,back:back,spriteStore:spriteStore)
@@ -173,11 +196,16 @@ struct BattlePokemonSprite: View {
             } else if !moving && image == nil { await loadStatic() }
             if !frames.isEmpty { horizontalCenter = BattleSpriteGeometry.horizontalCenter(frames) }
             guard frames.count > 1 else { return }
+            let timeline = BattleSpriteTimeline(delays: frames.map(\.delay))
+            let began = Date()
             while !Task.isCancelled {
-                do { try await Task.sleep(for:.seconds(frames[frameIndex % frames.count].delay)) }
+                let now = Date()
+                // The WebKit battle layer uses the same epoch when it takes over the sprite.
+                let time = battlePlaybackRate == nil ? now.timeIntervalSince(began) : now.timeIntervalSince1970
+                let frame = timeline.frame(at: time, rate: battlePlaybackRate ?? 1)
+                frameIndex = frame.index
+                do { try await Task.sleep(for: .seconds(frame.wait)) }
                 catch { return }
-                guard !Task.isCancelled else { return }
-                frameIndex = (frameIndex + 1) % frames.count
             }
         }
     }
@@ -195,7 +223,8 @@ struct BattlePokemonStage: View {
     var body: some View {
         let width=sizing?.stageWidth ?? (stageSize+20)
         ZStack(alignment:.bottom) {
-            BattlePokemonSprite(pokemon:pokemon,back:back,size:BattleSpriteGeometry.imageBox(stageSize:stageSize),pixelScale:sizing?.pixelScale,spriteStore:spriteStore,animated:animated)
+            BattlePokemonSprite(pokemon:pokemon,back:back,size:BattleSpriteGeometry.imageBox(stageSize:stageSize),pixelScale:sizing?.pixelScale,spriteStore:spriteStore,animated:animated,
+                                battlePlaybackRate: BattleEffectPlayback.speedMultiplier)
                 .padding(.bottom,BattleSpriteGeometry.footInset).opacity(spriteOpacity)
         }.frame(width:width,height:sizing?.stageHeight ?? (stageSize+5),alignment:.bottom)
     }

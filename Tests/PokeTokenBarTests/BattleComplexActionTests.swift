@@ -81,7 +81,7 @@ final class BattleComplexActionTests: XCTestCase {
         let completed=await task.value
         XCTAssertTrue(completed,player.error ?? "Hit playback failed");XCTAssertTrue(observed)
         XCTAssertFalse(player.hidesNative(position));XCTAssertNil(player.error)
-        XCTAssertEqual(BattleEffectPlayback.animationDuration(event),0.5)
+        XCTAssertEqual(BattleEffectPlayback.animationDuration(event), 1.0 / 3, accuracy: 0.001)
     }
     func testMountedRealComplexTurnsFinishEachHPChangeBeforeTheNextAction() async throws {
         let matches=try fixtures()

@@ -70,9 +70,9 @@ final class BattleStatusNoticeTests: XCTestCase {
         queue.append(id: 2, text: "Flinch", at: start.addingTimeInterval(20.1))
         queue.finish(id: 2, at: start.addingTimeInterval(20.2))
         XCTAssertEqual(queue.entries.map(\.text), ["Move", "Flinch"])
-        queue.expire(at: start.addingTimeInterval(21))
+        queue.expire(at: start.addingTimeInterval(20.55))
         XCTAssertEqual(queue.entries.map(\.id), [2])
-        queue.expire(at: start.addingTimeInterval(24))
+        queue.expire(at: start.addingTimeInterval(22.2))
         XCTAssertTrue(queue.entries.isEmpty)
         XCTAssertNil(queue.nextExpiry)
         for id in 3...7 { queue.append(id: id, text: "\(id)", at: start) }

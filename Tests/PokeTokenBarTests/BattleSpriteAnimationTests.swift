@@ -31,6 +31,16 @@ private final class BattleAnimationURLProtocol: URLProtocol, @unchecked Sendable
 
 @MainActor
 final class BattleSpriteAnimationTests: XCTestCase {
+    func testBattleSpriteSamplesTheAcceleratedClockWithoutReplayingMissedFrames() {
+        let timeline = BattleSpriteTimeline(delays: [0.1, 0.1])
+        let times: [TimeInterval] = [0, 0.05, 0.07, 0.11, 0.14, 0.21]
+        let samples = times.map { timeline.frame(at: $0, rate: 1.5) }
+        XCTAssertEqual(samples.map(\.index), [0, 0, 1, 1, 0, 1])
+        XCTAssertEqual(samples[0].wait, 1.0 / 15, accuracy: 0.0001)
+        XCTAssertEqual(samples[1].wait, 1.0 / 60, accuracy: 0.0001)
+        XCTAssertEqual(timeline.frame(at: 0.07, rate: 1).index, 0)
+    }
+
     private func pixels(_ color: NSColor, rect: CGRect) throws -> CGImage {
         let context = try XCTUnwrap(CGContext(data:nil,width:64,height:64,bitsPerComponent:8,bytesPerRow:0,
             space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue))

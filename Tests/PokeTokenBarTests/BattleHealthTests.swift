@@ -34,7 +34,9 @@ import XCTest
         await task.value
         XCTAssertTrue(samples.contains{$0>0 && $0<100});XCTAssertTrue(healing.contains{$0>20 && $0<80})
         XCTAssertEqual(samples,samples.sorted(by:>));XCTAssertEqual(healing,healing.sorted())
-        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(started),0.75)
+        let elapsed = Date().timeIntervalSince(started)
+        XCTAssertGreaterThanOrEqual(elapsed, 0.48)
+        XCTAssertLessThan(elapsed, 0.73, "A full HP drain should take about 0.53 seconds")
         XCTAssertEqual(state.frame?.foeTeamStatus,BattlePartyStatus(selected:3,fainted:1))
         XCTAssertEqual(state.frame?.foe[0].hp,0);XCTAssertTrue(state.frame!.foe[0].fainted)
         XCTAssertEqual(state.frame?.own[0].hp,80);XCTAssertEqual(state.frame?.own[1].hp,90)

@@ -8,8 +8,9 @@ import {renderTimedSurface,adaptTimedBackgrounds} from './timed-backgrounds.js';
 const backgroundOnly=new URLSearchParams(location.search).get('layer')==='background';
 const post=m=>window.webkit?.messageHandlers.rogue.postMessage({...m,layer:backgroundOnly?'background':'foreground'});
 window.addEventListener('unhandledrejection',e=>post({kind:'error',message:String(e.reason?.stack||e.reason)}));
-let scene,manifest,field,actors=[],runs=[],done=true,physical=0,generation=0,rawDefinitions=new Map(),pending=false;
+let scene,manifest,field,actors=[],runs=[],done=true,generation=0,rawDefinitions=new Map(),pending=false;
 let entryAnimations=[],weatherHit=null,mega=null;
+let spritePlaybackRate=1;
 const assets=new Map();
 const resourceOrder=[],soundOrder=[];
 let effectsVolume=0;
@@ -19,7 +20,6 @@ async function json(path){if(rawDefinitions.size>=24&&!rawDefinitions.has(path))
 function loadAssets(entry,soundOnly=false){return new Promise((resolve,reject)=>{
  const graphics=new Set(entry.graphics),names=soundOnly?[]:[...entry.graphics,...entry.backgrounds];let needed=0;
  for(const name of names){if(scene.textures.exists(name))continue;needed++;const url='images/battle_anims/'+encodeURIComponent(name)+'.png';if(graphics.has(name))scene.load.spritesheet(name,url,{frameWidth:96,frameHeight:96});else scene.load.image(name,url);}
- // Sound events retain their authored duration, while the native Gold/Silver BGM stays independent.
  for(const name of entry.sounds){const key='battle_anims/'+name;if(scene.cache.audio.exists(key))continue;needed++;scene.load.audio(key,'audio/battle_anims/'+encodeURIComponent(name));}
  if(!needed){resolve();return;}
  const fail=file=>{scene.load.off('complete',finish);reject(Error('Missing original asset '+file.key));};
@@ -59,7 +59,9 @@ async function atlas(key,payload){
  const width=images[0].width,height=images[0].height;
  const columns=Math.min(16,images.length),rows=Math.ceil(images.length/columns),t=scene.textures.createCanvas(key,width*columns,height*rows);t.context.imageSmoothingEnabled=false;
  images.forEach((image,i)=>{t.context.drawImage(image,(i%columns)*width,Math.floor(i/columns)*height,width,height);t.add('gif-'+i,0,(i%columns)*width,Math.floor(i/columns)*height,width,height);});t.refresh();
- assets.set(key,payload);
+ let cycleLength=0;
+ const frameEnds=payload.delays.map(delay=>cycleLength+=delay*1000);
+ assets.set(key,{frameEnds,cycleLength});
 }
 // Keep source timing/depth operations intact; render separate native surfaces around the HUD.
 function layer(object,kind,viewport){
@@ -78,7 +80,18 @@ function makeActor(data,scale){
  base.pipelineData.tone=[0,0,0,0];base.pipelineData.spriteColors=[];base.pipelineData.fusionSpriteColors=[];
  p.getSprite=()=>base;p.isOnField=()=>true;p.getTag=()=>null;p.isPlayer=()=>data.own;p.getBattleSpriteKey=()=>data.texture;p.cry=()=>null;p.getSpriteScale=()=>1;p.getSubstituteOffset=()=>[0,0];return p;
 }
-function gif(){for(const p of actors){const data=assets.get(p.textureKey),cycle=data.delays.reduce((a,b)=>a+b,0)*1000;let pos=physical%cycle,i=0;while(i<data.delays.length-1&&pos>=data.delays[i]*1000){pos-=data.delays[i]*1000;i++;}if(i!==p.gif){p.gif=i;p.base.setFrame('gif-'+i);p.base.emit('animationupdate',null,{textureFrame:'gif-'+i});}}}
+function advanceSprites(spriteTime){
+ for(const actor of actors){
+  const {frameEnds,cycleLength}=assets.get(actor.textureKey);
+  const phase=(spriteTime*spritePlaybackRate)%cycleLength;
+  const frame=Math.max(0,frameEnds.findIndex(end=>phase<end));
+  if(frame===actor.gif)continue;
+  actor.gif=frame;
+  const textureFrame='gif-'+frame;
+  actor.base.setFrame(textureFrame);
+  actor.base.emit('animationupdate',null,{textureFrame});
+ }
+}
 function timedLayer(resource){return /\bFG\b/i.test(resource)||resource==='PRAS- Sketch + Lick'?'effect':'background';}
 function facade(index,user,sharedCaster=true,viewport){
  const add={tileSprite:(...args)=>layer(scene.add.tileSprite(...args),timedLayer(args[4]),viewport),rectangle:(...args)=>layer(scene.add.rectangle(...args),'background',viewport)};
@@ -96,7 +109,8 @@ function facade(index,user,sharedCaster=true,viewport){
  owner.getEnemyField=()=>actors.filter(a=>!a.own);owner.getPlayerField=()=>actors.filter(a=>a.own);return owner;
 }
 function scheduleMoveSounds(owner,config){
- let finishAfter=performance.now()+1400;
+ const playbackRate=scene.sound.rate;
+ let finishAfter=performance.now()+1400/playbackRate;
  if(owner.audioEnabled){
   for(const [frame,events] of config.frameTimedEvents){
    for(const event of events){
@@ -105,7 +119,7 @@ function scheduleMoveSounds(owner,config){
     owner.clock.addCounter({duration:(frame+1)*50,onComplete:()=>{
      event.execute();
      const duration=scene.cache.audio.get('battle_anims/'+event.resourceName).duration;
-     finishAfter=Math.max(finishAfter,performance.now()+duration*1000/(event.pitch*0.01));
+     finishAfter=Math.max(finishAfter,performance.now()+duration*1000/(event.pitch*0.01*playbackRate));
     }});
    }
   }
@@ -117,6 +131,8 @@ window.ptbPrepare=async function(payload){
  if(pending)throw Error('Original player is already preparing');pending=true;
  try{
  clear();window.ptbSetEffectsVolume(payload.effectsVolume??effectsVolume);
+ spritePlaybackRate=payload.presentationSpeed??1;
+ scene.sound.setRate(spritePlaybackRate);
  window.ptbEntryStage="audio";if(!backgroundOnly&&effectsVolume>0){scene.sound.unlock();await scene.sound.context?.resume();}
  const run=generation,entry=manifest.entries[payload.move]??manifest.fieldEntries?.[payload.move]??manifest.statusEntries?.[payload.move];
  let definition;
@@ -150,7 +166,7 @@ window.ptbPrepare=async function(payload){
  for(const key of [...assets.keys()])if(assets.size>16&&!current.has(key)){assets.delete(key);scene.textures.remove(key);}
  if(run!==generation)throw Error('Original playback canceled');
  scene.scale.resize(payload.width,payload.height);const scale=payload.scale;field.setScale(scale);
- actors=payload.actors.map(a=>makeActor(a,scale));physical=performance.now();gif();
+ actors=payload.actors.map(a=>makeActor(a,scale));advanceSprites(Date.now());
  const user=actors.find(a=>a.key===payload.source);if(!user)throw Error('Missing original move actor');
  if(payload.mega){
   const addParticle=()=>{const p=layer(scene.add.image(0,0,'mega-particle'),'effect');field.add(p);return p;};
@@ -197,8 +213,8 @@ window.ptbPrepare=async function(payload){
  done=false;scene.game.loop.sleep();return {frames:runs[0].animation.config.frames.length};
  }finally{pending=false;}
 };
-window.ptbAdvance=function(delta){
- physical=performance.now();gif();
+window.ptbAdvance=function(delta,spriteTime=Date.now()){
+ advanceSprites(spriteTime);
  if(mega){done=mega.advance(delta);}
  else if(weatherHit){done=weatherHit.advance(delta);}
  else if(entryAnimations.length){const completed=entryAnimations.map(animation=>animation.advance(delta));done=completed.every(Boolean);}
@@ -215,7 +231,7 @@ window.ptbAdvance=function(delta){
  return {done,clock:entryAnimations[0]?.elapsed??runs[0]?.clock.now??0,entry:entryAnimations[0]?.inspect()??null,entries:entryAnimations.map(animation=>animation.inspect())};
 };
 window.ptbFinish=function(){clear();return true;};
-window.ptbInspect=()=>({done,mega:mega?.inspect()??null,weatherHit:weatherHit?.inspect()??null,effectsVolume:scene.sound.volume,audioState:scene.sound.context?.state,soundEvents:[...soundEvents],playingSounds:scene.sound.sounds.filter(s=>s.isPlaying).length,soundInstances:scene.sound.sounds.length,layer:backgroundOnly?'background':'foreground',layers:field.list.map(a=>a.getData('battleLayer')),actors:actors.map(a=>({key:a.key,visible:a.visible,spriteVisible:a.base.visible,shiny:a.shiny,gif:a.gif,x:a.x,y:a.y,width:a.base.width,height:a.base.height,pixelScale:field.scaleX})),tracks:runs.length,sprites:field.list.filter(a=>a.texture).map(a=>({texture:a.texture.key,actor:a.getData('actorKey'),tone:a.pipelineData?.tone??[0,0,0,0],x:a.x,y:a.y,screenX:a.getWorldTransformMatrix().tx,screenY:a.getWorldTransformMatrix().ty,visible:a.visible})),graphics:field.list.filter(a=>a.texture?.key?.startsWith('PRAS-')).length,clock:entryAnimations[0]?.elapsed??runs[0]?.clock.now??0,entry:entryAnimations[0]?.inspect()??null,entries:entryAnimations.map(a=>a.inspect()),backdrops:field.list.filter(a=>a.type==='TileSprite').map(a=>({resource:a.displayTexture?.key,layer:a.getData('battleLayer'),visible:a.visible,alpha:a.alpha}))});
+window.ptbInspect=()=>({done,mega:mega?.inspect()??null,weatherHit:weatherHit?.inspect()??null,effectsVolume:scene.sound.volume,effectsRate:scene.sound.rate,audioState:scene.sound.context?.state,soundEvents:[...soundEvents],playingSounds:scene.sound.sounds.filter(s=>s.isPlaying).length,soundInstances:scene.sound.sounds.length,layer:backgroundOnly?'background':'foreground',layers:field.list.map(a=>a.getData('battleLayer')),actors:actors.map(a=>({key:a.key,visible:a.visible,spriteVisible:a.base.visible,shiny:a.shiny,gif:a.gif,x:a.x,y:a.y,width:a.base.width,height:a.base.height,pixelScale:field.scaleX})),tracks:runs.length,sprites:field.list.filter(a=>a.texture).map(a=>({texture:a.texture.key,actor:a.getData('actorKey'),frame:a.frame?.name,tone:a.pipelineData?.tone??[0,0,0,0],x:a.x,y:a.y,screenX:a.getWorldTransformMatrix().tx,screenY:a.getWorldTransformMatrix().ty,visible:a.visible})),graphics:field.list.filter(a=>a.texture?.key?.startsWith('PRAS-')).length,clock:entryAnimations[0]?.elapsed??runs[0]?.clock.now??0,entry:entryAnimations[0]?.inspect()??null,entries:entryAnimations.map(a=>a.inspect()),backdrops:field.list.filter(a=>a.type==='TileSprite').map(a=>({resource:a.displayTexture?.key,layer:a.getData('battleLayer'),visible:a.visible,alpha:a.alpha}))});
 fetch('manifest.json').then(r=>r.json()).then(m=>{
  manifest=m;
  new Phaser.Game({type:Phaser.WEBGL,parent:'stage',width:800,height:320,transparent:true,pixelArt:true,render:{antialias:false,roundPixels:false,preserveDrawingBuffer:true},scene:{

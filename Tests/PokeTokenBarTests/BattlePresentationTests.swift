@@ -99,7 +99,7 @@ final class BattlePresentationTests: XCTestCase {
             effects:[event(1)],logOffset:0,ended:false,winner:nil)
         let reflection = BattlePresentationEvents(frame:reflected,language:.en,ownPlayer:0)
         XCTAssertEqual(reflection.events.map(\.id),[0,1],"A reflected move's ability annotation must not duplicate its move event")
-        for reduced in [false,true] { XCTAssertGreaterThanOrEqual(BattleEffectsLayer.presentationDuration(event(1),reducedMotion:reduced), 1.4) }
+        for reduced in [false,true] { XCTAssertGreaterThanOrEqual(BattleEffectsLayer.presentationDuration(event(1),reducedMotion:reduced), 1.59) }
     }
     func testMountedAbilityNoticeAppearsTemporarilyThenClears() async throws {
         let notice = BattleVisualEvent(id:1,move:"Static",type:"",category:"Status",source:BattleEffectPosition(own:true,slot:0),targets:[],phase:"ability")
@@ -220,10 +220,8 @@ final class BattlePresentationTests: XCTestCase {
         for name in ["thunderbolt","quickattack","psychic","surf","rest"] {
             var sample=event(1);sample.moveID=name
             let source=BattleEffectPlayback.duration(sample),duration=BattleEffectPlayback.animationDuration(sample)
-            // The shipped move clock already runs at the user's requested 1.5x.
-            XCTAssertEqual(BattleEffectPlayback.playbackRate(sample),1.5)
-            XCTAssertGreaterThanOrEqual(duration,2.2/1.5)
-            XCTAssertGreaterThanOrEqual(duration,source/0.65/1.5)
+            XCTAssertEqual(BattleEffectPlayback.playbackRate(sample),2.25)
+            XCTAssertEqual(duration,max(2.2,source/0.65)/2.25,accuracy:0.001)
             let start=Date(),playback=BattleEffectPlayback(event:sample,began:start)
             XCTAssertEqual(playback.progress(at:start.addingTimeInterval(duration/2)),0.5,accuracy:0.001)
             XCTAssertEqual(playback.progress(at:start.addingTimeInterval(duration)),1,accuracy:0.001)
@@ -241,6 +239,7 @@ final class BattlePresentationTests: XCTestCase {
         XCTAssertEqual(probe.busyTransitions,[true,false])
         let start=try XCTUnwrap(probe.started),finish=try XCTUnwrap(probe.finished)
         XCTAssertGreaterThanOrEqual(finish.timeIntervalSince(start),BattleEffectsLayer.presentationDuration(sample,reducedMotion:true)-0.15)
+        XCTAssertLessThan(finish.timeIntervalSince(start),2.09,"The notice, hold and pause should take about 1.6 seconds")
     }
     func testEffectFramesFollowTargetsDifferentiateTypesAndSuppressMissImpact() throws {
         let rects=["own-0":CGRect(x:30,y:175,width:100,height:100),"foe-0":CGRect(x:490,y:10,width:100,height:100)]

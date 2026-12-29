@@ -36,6 +36,8 @@ window.ptbPlay=async payload=>{
    stage.style.transform=`matrix(${sx},0,0,${sy},${own.x-near.x*sx},${own.y-near.y*sy})`;
   }
   const base=new URL(`libs/effects/${payload.moveID}/`,location.href).href;
+  const presentationSpeed=payload.presentationSpeed??1;
+  runtime.timer?.setTimescale(presentationSpeed);
   runtime.paused=false;runtime.timer?.reset?.();runtime.resume?.();
   const pair={foreground:base+payload.moveID+'.efkwgd',
    background:payload.moveID==='moonblast'?base+'moonblast_bg.efkwgd':undefined,
@@ -63,7 +65,7 @@ window.ptbPlay=async payload=>{
    draws=Math.max(draws,currentDraws);
    if(!announced&&particles>0&&draws>0){announced=true;ptbPost({kind:'started',id:payload.id});}
    if(currentDraws>0)lastDraw=performance.now();
-   if(performance.now()-start<9000&&performance.now()-lastDraw<600&&runtime.handles.some(handle=>handle.exists))requestAnimationFrame(monitor);
+   if(performance.now()-start<9000/presentationSpeed&&performance.now()-lastDraw<600/presentationSpeed&&runtime.handles.some(handle=>handle.exists))requestAnimationFrame(monitor);
    else finish();
   };
   requestAnimationFrame(monitor);

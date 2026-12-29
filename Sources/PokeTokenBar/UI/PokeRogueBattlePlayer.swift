@@ -116,6 +116,18 @@ struct PokeRogueActor:Sendable {
         _ = try await evaluate(script,arguments:arguments,background:true)
         return try await evaluate(script,arguments:arguments)
     }
+    private func advanceLayer(delta: Double, spriteTime: Double, background: Bool) async throws -> Bool {
+        let reply = try await evaluate("return window.ptbAdvance(delta, spriteTime)",
+                                       arguments: ["delta": delta, "spriteTime": spriteTime], background: background)
+        return reply["done"] as? Bool == true
+    }
+    private func advanceLayers(delta: Double, at now: Date) async throws -> Bool {
+        let spriteTime = now.timeIntervalSince1970 * 1000
+        async let background = advanceLayer(delta: delta, spriteTime: spriteTime, background: true)
+        async let foreground = advanceLayer(delta: delta, spriteTime: spriteTime, background: false)
+        let (done, _) = try await (foreground, background)
+        return done
+    }
     private func sprite(_ pokemon:BattleCombatant,back:Bool,reduced:Bool) async throws -> (String,[String:Any]) {
         let key=SpriteStore.cacheKey(speciesID:pokemon.speciesID,animated:!reduced,shiny:pokemon.shiny,form:pokemon.form,back:back)
         if let cached=payloads[key]{return(key,cached)}
@@ -173,7 +185,8 @@ struct PokeRogueActor:Sendable {
             guard !Task.isCancelled,run==generation else{return false}
             let hitTargets=event.targets.filter(\.hit),targets=hitTargets.isEmpty ? event.targets:hitTargets
             var payload:[String:Any]=["move":PokeRogueOriginalCatalog.shared.key(event),"actors":members,"source":event.source.key,
-                "targets":targets.map{["key":$0.position.key]},"hit":!hitTargets.isEmpty,"width":max(1,size.width),"height":max(1,size.height),"scale":scale,"effectsVolume":effectsVolume,"globalField":BattleFieldEffects.isGlobal(event),"weatherHit":["weather-hit","hit"].contains(event.phase ?? ""),"reducedMotion":reducedMotion]
+                "targets":targets.map{["key":$0.position.key]},"hit":!hitTargets.isEmpty,"width":max(1,size.width),"height":max(1,size.height),"scale":scale,"effectsVolume":effectsVolume,"globalField":BattleFieldEffects.isGlobal(event),"weatherHit":["weather-hit","hit"].contains(event.phase ?? ""),"reducedMotion":reducedMotion,
+                "presentationSpeed": BattleEffectPlayback.speedMultiplier]
             if ["entry","mega"].contains(event.phase ?? "") {
                 payload[event.phase == "mega" ? "mega":"transition"]=true
                 payload["entrySources"]=(entrySources.isEmpty ? [event.source]:entrySources).map(\.key)
@@ -190,18 +203,25 @@ struct PokeRogueActor:Sendable {
             guard !Task.isCancelled,run==generation else{return false}
             _ = try await evaluate("return {volume: window.ptbSetEffectsVolume(volume)}", arguments: ["volume": effectsVolume])
             nativeAnimationPositions=event.phase == "entry" ? Set((entrySources.isEmpty ? [event.source]:entrySources).map(\.key)):nil
+            // Make the first WebKit frame available before hiding its native counterpart.
+            _ = try await advanceLayers(delta: 0, at: Date())
+            guard !Task.isCancelled, run == generation else {
+                if run == generation { stop() }
+                return false
+            }
             isPlaying=true
             if reducedMotion, ["entry", "mega", "weather-hit", "hit"].contains(event.phase ?? "") {
-                _ = try await evaluateLayers("return window.ptbAdvance(30000)")
-                try await Task.sleep(for:.seconds(max(1.4,prepared["audioTail"] as? Double ?? 0)))
+                _ = try await advanceLayers(delta: 30000, at: Date())
+                let audioTail = BattleEffectPlayback.scaledDuration(prepared["audioTail"] as? Double ?? 0)
+                try await Task.sleep(for: .seconds(max(BattleEffectPlayback.reducedMotionHold, audioTail)))
             }else{
                 var previous=Date();let deadline=previous.addingTimeInterval(60)
                 while !Task.isCancelled,run==generation {
                     let now=Date(),delta=max(1,now.timeIntervalSince(previous)*1000)*BattleEffectPlayback.playbackRate(event);previous=now
-                    let reply=try await evaluateLayers("return window.ptbAdvance(delta)",arguments:["delta":delta])
-                    if reply["done"] as? Bool==true{break}
+                    if try await advanceLayers(delta: delta, at: now) { break }
                     guard Date()<deadline else{throw BattleFailure.unavailableEngine}
-                    try await Task.sleep(for:.milliseconds(33))
+                    let timeUntilNextFrame = 1.0 / 60 - Date().timeIntervalSince(now)
+                    if timeUntilNextFrame > 0 { try await Task.sleep(for: .seconds(timeUntilNextFrame)) }
                 }
             }
             guard !Task.isCancelled,run==generation else {
@@ -284,9 +304,17 @@ struct PokeRogueActor:Sendable {
     let player:PokeRogueBattlePlayer
     var arena:BattleArena = .plains
     func body(content:Content)->some View {
+        let effectOpacity = player.isPlaying ? 1.0 : 0.0
         content
-            .background{PokeRogueBattleSurface(player:player,background:true).allowsHitTesting(false).accessibilityHidden(true).task{await player.start()}}
+            .background {
+                PokeRogueBattleSurface(player: player, background: true)
+                    .opacity(effectOpacity).allowsHitTesting(false).accessibilityHidden(true)
+                    .task { await player.start() }
+            }
             .background{GeometryReader{g in PokeRogueArena(arena:arena).frame(width:g.size.width,height:g.size.height).clipped()}}
-            .overlay{PokeRogueBattleSurface(player:player).allowsHitTesting(false).accessibilityHidden(true)}
+            .overlay {
+                PokeRogueBattleSurface(player: player)
+                    .opacity(effectOpacity).allowsHitTesting(false).accessibilityHidden(true)
+            }
     }
 }

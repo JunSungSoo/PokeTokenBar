@@ -39,7 +39,7 @@ final class BattleScenePlayback {
                 return 0.4 + 0.4 * min(1, Double(abs(target.hp-p.hp))/Double(max(1,p.maxHP)))
             }.max() ?? 0
         }
-        let seconds = max(duration(previous.own,scene.own),duration(previous.foe,scene.foe))
+        let seconds = BattleEffectPlayback.scaledDuration(max(duration(previous.own,scene.own),duration(previous.foe,scene.foe)))
         guard seconds > 0 else { apply(scene); return }
         let steps = Int(ceil(seconds*30))
         func interpolate(_ old: [BattleCombatant], _ next: [BattleCombatant], _ progress: Double) -> [BattleCombatant] {

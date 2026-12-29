@@ -77,7 +77,7 @@ final class BattleScenePlaybackTests: XCTestCase {
         let damage = probe.applied.filter { $0.hp.contains(0) }
         XCTAssertFalse(damage.isEmpty)
         let firstDamage = try XCTUnwrap(damage.first)
-        XCTAssertGreaterThanOrEqual(firstDamage.date.timeIntervalSince(probe.moves[0].date), 1.35, "HP cannot fall during the reduced-motion effect's 1.4-second playback")
+        XCTAssertGreaterThanOrEqual(firstDamage.date.timeIntervalSince(probe.moves[0].date), 0.88, "HP cannot fall during the reduced-motion effect's 0.93-second playback")
         XCTAssertTrue(probe.applied.contains { $0.attackStage == 1 }, "The real Moxie boost must apply through its ability notice scene")
         XCTAssertEqual(state.frame?.decisionID, match.resolved[0].decisionID)
         XCTAssertTrue(state.frame!.foe.allSatisfy { $0.fainted })

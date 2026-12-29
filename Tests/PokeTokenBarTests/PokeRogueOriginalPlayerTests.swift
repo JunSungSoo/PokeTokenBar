@@ -18,6 +18,52 @@ import XCTest
         while !condition(),Date()<end{try await Task.sleep(for:.milliseconds(25))}
         XCTAssertTrue(condition(),"Original production renderer timed out")
     }
+
+    func testBothEffectLayersFollowTheSameAcceleratedSpriteFrameClock() async throws {
+        let (store, directory) = try PokeRogueFaithfulTests().gifStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let player = PokeRogueBattlePlayer(spriteStore: store)
+        let size = CGSize(width: 660, height: 310)
+        let host = NSHostingController(rootView: Color.clear.frame(width: size.width, height: size.height)
+            .modifier(PokeRogueBattlefieldLayers(player: player)))
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -10000, y: -10000), size: size),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentViewController = host
+        window.orderFront(nil)
+        defer { player.stop(); window.orderOut(nil); window.contentViewController = nil }
+        await player.start()
+        try await wait { player.ready || player.error != nil }
+        XCTAssertNil(player.error)
+        let sprite = try await PokeRogueFaithfulPlayer.spritePayload(back: true, store: store)
+        for background in [false, true] {
+            let result = try await player.evaluate("""
+                const actors = [
+                    { key: 'own-0', own: true, slot: 0, texture: 'sprite-clock', sprite, x: 120, y: 280 },
+                    { key: 'foe-0', own: false, slot: 0, texture: 'sprite-clock', sprite, x: 540, y: 140 }
+                ];
+                await window.ptbPrepare({ move: 'tackle', actors, source: 'own-0', targets: [{key:'foe-0'}],
+                    hit: true, width: 660, height: 310, scale: 1.5, effectsVolume: 0, presentationSpeed: 1.5 });
+                let visibleCopies = 0;
+                const mismatches = [];
+                const frames = [0, 50, 70, 110, 140, 210].map((time, index) => {
+                    window.ptbAdvance(index ? 50 : 0, time);
+                    const state = window.ptbInspect();
+                    for (const sprite of state.sprites.filter(sprite => sprite.actor && sprite.visible)) {
+                        const actor = state.actors.find(actor => actor.key === sprite.actor);
+                        visibleCopies++;
+                        if (sprite.frame !== 'gif-' + actor.gif) mismatches.push(time);
+                    }
+                    return state.actors.map(actor => actor.gif);
+                });
+                window.ptbFinish();
+                return { frames, visibleCopies, mismatches };
+                """, arguments: ["sprite": sprite], background: background)
+            XCTAssertEqual(result["frames"] as? [[Int]], [[0,0],[0,0],[1,1],[1,1],[0,0],[1,1]])
+            XCTAssertGreaterThan(result["visibleCopies"] as? Int ?? 0, 0)
+            XCTAssertEqual(result["mismatches"] as? [Int], [])
+        }
+    }
+
     func testBlockedAttackKeepsTargetVisibleAndShieldPlaysOriginalSound() async throws {
         let (store,directory)=try PokeRogueFaithfulTests().gifStore()
         defer{try? FileManager.default.removeItem(at:directory)}
@@ -227,8 +273,8 @@ import XCTest
         XCTAssertNil(player.error)
         _ = try await player.evaluate("""
             const advance = window.ptbAdvance;
-            window.ptbAdvance = delta => {
-                const result = advance(delta), state = window.ptbInspect();
+            window.ptbAdvance = (delta, spriteTime) => {
+                const result = advance(delta, spriteTime), state = window.ptbInspect();
                 const trace = window.moveTrace;
                 for (const sound of state.soundEvents.slice(trace.sounds.length)) {
                     trace.sounds.push({ clock: sound.clock, pitch: sound.pitch, detectedAt: performance.now() });
@@ -236,6 +282,7 @@ import XCTest
                 trace.animated ||= state.graphics > 0 || state.backdrops.length > 0 ||
                     state.actors.some(actor => !actor.spriteVisible);
                 trace.playedAudio ||= state.audioState === "running" && state.playingSounds > 0;
+                trace.effectsRate = state.effectsRate;
                 return result;
             };
             return {};
@@ -257,6 +304,7 @@ import XCTest
             XCTAssertEqual(sounds.compactMap { $0["clock"] }, sample.expectedClocks, sample.move)
             XCTAssertEqual(trace["animated"] as? Bool, false, sample.move)
             XCTAssertEqual(trace["playedAudio"] as? Bool, true, sample.move)
+            XCTAssertEqual(trace["effectsRate"] as? Double, 1.5, sample.move)
             if sample.move == "bonemerang" {
                 let pitch = try XCTUnwrap(sounds.last?["pitch"])
                 XCTAssertEqual(pitch, 0.7, accuracy: 0.0001)
@@ -264,11 +312,12 @@ import XCTest
             for (earlier, later) in zip(sounds, sounds.dropFirst()) where earlier["clock"] != later["clock"] {
                 let firstTime = try XCTUnwrap(earlier["detectedAt"])
                 let nextTime = try XCTUnwrap(later["detectedAt"])
-                XCTAssertGreaterThan(nextTime - firstTime, 100, "Sounds at different frames must not be played together")
+                XCTAssertGreaterThan(nextTime - firstTime, 35, "Sounds at different frames must not be played together")
             }
             if sample.move == "thunderbolt", let lastTime = sounds.last?["detectedAt"] {
                 let finishedAt = try XCTUnwrap(trace["finishedAt"] as? Double)
-                XCTAssertGreaterThanOrEqual(finishedAt - lastTime, 1700, "Allow the last Thunderbolt clip to finish")
+                XCTAssertGreaterThanOrEqual(finishedAt - lastTime, 1120, "Allow the accelerated Thunderbolt clip to finish")
+                XCTAssertLessThan(finishedAt - lastTime, 1620, "The last clip must not hold the battle at the old pace")
             }
         }
     }
@@ -503,6 +552,20 @@ import XCTest
         defer{player.stop();window.orderOut(nil);window.contentViewController=nil}
         host.view.layoutSubtreeIfNeeded()
         try await wait({player.webView.window === window && player.backgroundWebView.window === window})
+        await player.start()
+        try await wait { player.ready || player.error != nil }
+        XCTAssertNil(player.error)
+        for background in [false, true] {
+            _ = try await player.evaluate("""
+                const advance = window.ptbAdvance;
+                window.spriteClockSamples = [];
+                window.ptbAdvance = (delta, spriteTime) => {
+                    window.spriteClockSamples.push(spriteTime ?? null);
+                    return advance(delta, spriteTime);
+                };
+                return {};
+                """, background: background)
+        }
         for (move,reverse,spread,hit) in [("quickattack",false,false,true),("thunderbolt",true,false,true),("surf",false,true,true),("psychic",false,false,true),("psychic",false,false,false),("rest",false,false,true)] {
             let task=Task{await player.play(event(move,reverse:reverse,doubles:spread,hit:hit),actors:actors(doubles:spread),size:CGSize(width:800,height:320))}
             try await wait({player.isPlaying || player.error != nil})
@@ -526,9 +589,15 @@ import XCTest
             XCTAssertEqual(final["tracks"] as? Int,0);XCTAssertEqual(final["done"] as? Bool,true)
             XCTAssertFalse(snapshots.isEmpty)
             if move=="quickattack" {
+                let foregroundClock = try await player.evaluate("return {times: window.spriteClockSamples};")
+                let backgroundClock = try await player.evaluate("return {times: window.spriteClockSamples};", background: true)
+                let spriteTimes = try XCTUnwrap(foregroundClock["times"] as? [Double])
+                XCTAssertGreaterThan(spriteTimes.count, 3)
+                XCTAssertTrue(spriteTimes.allSatisfy { $0 > 1_000_000_000_000 })
+                XCTAssertEqual(spriteTimes, backgroundClock["times"] as? [Double])
                 let first=try XCTUnwrap(samples.first),last=try XCTUnwrap(samples.last)
                 let rate=(last.1-first.1)/last.0.timeIntervalSince(first.0)/1000
-                XCTAssertEqual(rate,1.5,accuracy:0.2,"Move visuals must advance at the requested 1.5× rate")
+                XCTAssertEqual(rate,2.25,accuracy:0.35,"Move visuals must advance at 1.5× their previous rate")
                 XCTAssertTrue(snapshots.contains{ s in (s["sprites"] as? [[String:Any]] ?? []).contains{($0["texture"] as? String)?.hasPrefix("25") == true && abs(($0["x"] as? Double ?? 0)-120)>5}},"Original USER commands must move the caster")
             }
             if move=="thunderbolt" {

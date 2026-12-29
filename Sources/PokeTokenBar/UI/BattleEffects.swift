@@ -124,9 +124,10 @@ struct BattleEffectsLayer: View {
                 if event.phase == "state" || event.phase == "transition" || event.phase == "health" {
                     active=nil;playback=nil
                     do {
-                        if event.phase == "transition" { try await Task.sleep(for: .seconds(0.45)) }
+                        if event.phase == "transition" { try await Task.sleep(for: .seconds(BattleEffectPlayback.announcementLeadIn)) }
                         if let scene=finalScene, !isOpening { await present(scene) }
-                        try await Task.sleep(for: .seconds(event.phase == "transition" ? 0.75 : event.phase == "health" ? 0.1 : 0.25))
+                        let pause = event.phase == "transition" ? 0.75 : event.phase == "health" ? 0.1 : 0.25
+                        try await Task.sleep(for: .seconds(BattleEffectPlayback.scaledDuration(pause)))
                         for member in batch { notices.finish(id:member.event.id) }
                     } catch { return }
                     continue
@@ -135,7 +136,7 @@ struct BattleEffectsLayer: View {
                     if let scene=finalScene, !isOpening { await present(scene) }
                     active=nil;playback=nil
                     do {
-                        try await Task.sleep(for: .seconds(1.8))
+                        try await Task.sleep(for: .seconds(BattleEffectPlayback.abilityHold))
                         for member in batch { notices.finish(id:member.event.id) }
                         try await Task.sleep(for: .seconds(BattleEffectPlayback.interEventPause))
                     }
@@ -200,7 +201,7 @@ struct BattleEffectsLayer: View {
                 }
                 do {
                     if !originalPlayed {
-                        try await Task.sleep(for:.seconds(reduceMotion ? 1.4 : BattleEffectPlayback.animationDuration(event)))
+                        try await Task.sleep(for:.seconds(reduceMotion ? BattleEffectPlayback.reducedMotionHold : BattleEffectPlayback.animationDuration(event)))
                     }
                     active=nil;playback=nil;for member in batch { notices.finish(id:member.event.id) }
                     if !["entry","mega"].contains(event.phase ?? ""), let scene=item.scene, !isOpening { await present(scene) }
@@ -228,14 +229,18 @@ struct BattleEffectsLayer: View {
         lastPresentedScene=scene
     }
     static func presentationDuration(_ event: BattleVisualEvent, reducedMotion: Bool = false) -> Double {
-        if event.phase == "entry" { return 5 }
-        if event.phase == "mega" { return 10 }
-        if event.phase == "health" { return 0.9 }
-        if ["weather-hit","hit"].contains(event.phase ?? "") { return 0.5 + BattleEffectPlayback.interEventPause }
-        if event.phase == "state" { return 0.25 }
-        if event.phase == "transition" { return 1.2 }
-        if event.phase == "ability" { return 1.8 + BattleEffectPlayback.interEventPause }
-        return BattleEffectPlayback.announcementLeadIn + (reducedMotion ? 1.4 : BattleEffectPlayback.animationDuration(event)) + BattleEffectPlayback.interEventPause
+        switch event.phase {
+        case "entry": return BattleEffectPlayback.scaledDuration(5)
+        case "mega": return BattleEffectPlayback.scaledDuration(10)
+        case "health": return BattleEffectPlayback.scaledDuration(0.9)
+        case "weather-hit", "hit": return BattleEffectPlayback.scaledDuration(0.5) + BattleEffectPlayback.interEventPause
+        case "state": return BattleEffectPlayback.scaledDuration(0.25)
+        case "transition": return BattleEffectPlayback.scaledDuration(1.2)
+        case "ability": return BattleEffectPlayback.abilityHold + BattleEffectPlayback.interEventPause
+        default:
+            let animation = reducedMotion ? BattleEffectPlayback.reducedMotionHold : BattleEffectPlayback.animationDuration(event)
+            return BattleEffectPlayback.announcementLeadIn + animation + BattleEffectPlayback.interEventPause
+        }
     }
 
 }

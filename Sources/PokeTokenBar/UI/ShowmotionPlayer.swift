@@ -69,7 +69,8 @@ final class ShowmotionPlayer {
         let ownPoint = selfMove && !event.source.own ? (rects["own-0"] ?? own) : own
         let foePoint = selfMove && event.source.own ? (rects["foe-0"] ?? foe) : foe
         let payload: [String:Any] = ["id":event.id,"moveID":BattleTextCatalog.key(event.moveID ?? event.move),"ownSource":event.source.own,
-            "own":["x":ownPoint.midX,"y":ownPoint.midY],"foe":["x":foePoint.midX,"y":foePoint.midY]]
+            "own":["x":ownPoint.midX,"y":ownPoint.midY],"foe":["x":foePoint.midX,"y":foePoint.midY],
+            "presentationSpeed": BattleEffectPlayback.speedMultiplier]
         currentID=event.id
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in

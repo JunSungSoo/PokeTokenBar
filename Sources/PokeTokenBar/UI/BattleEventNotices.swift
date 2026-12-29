@@ -137,7 +137,9 @@ struct BattleNoticeQueue {
     }
     mutating func finish(id: Int, at now: Date = Date()) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
-        entries[index].expires = max(entries[index].began.addingTimeInterval(3), now.addingTimeInterval(0.7))
+        let earliestExpiry = entries[index].began.addingTimeInterval(BattleEffectPlayback.scaledDuration(3))
+        let playbackExpiry = now.addingTimeInterval(BattleEffectPlayback.scaledDuration(0.7))
+        entries[index].expires = max(earliestExpiry, playbackExpiry)
     }
     mutating func expire(at now: Date = Date()) {
         entries.removeAll { $0.expires.map { $0 <= now } ?? false }

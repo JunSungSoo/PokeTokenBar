@@ -56,7 +56,7 @@ import SwiftUI
     private(set) var active=false
     private(set) var exiting=false
     private(set) var ownEntryStarted=false
-    var duration:Duration = .milliseconds(450)
+    var duration: Duration = .seconds(BattleEffectPlayback.announcementLeadIn)
     func openingMessages(events:[BattleVisualEvent],messages:[Int:String],language:AppLanguage,enabled:Bool)->[Int:String] {
         guard enabled,let first=events.first(where:{$0.phase=="entry"}) else{return messages}
         var result=messages
@@ -69,7 +69,7 @@ import SwiftUI
         guard active,event.phase=="entry" else{return}
         if event.source.own {ownEntryStarted=true;return}
         // The shared effects queue calls this only after the prior own-entry completes.
-        withAnimation(.easeInOut(duration:0.45)){exiting=true}
+        withAnimation(.easeInOut(duration:BattleEffectPlayback.announcementLeadIn)){exiting=true}
         do {try await Task.sleep(for:duration)} catch {return}
         guard !Task.isCancelled else{return}
         active=false

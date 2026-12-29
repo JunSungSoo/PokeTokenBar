@@ -67,8 +67,9 @@ final class BattleEntryEffectsTests: XCTestCase {
             XCTAssertEqual(trackCounts,[doubles ? 2:1])
             XCTAssertEqual(probe.scenes,doubles ? [1,2,3]:[1,2],"The entry scene must commit once, after its original animation")
             XCTAssertTrue(probe.revealedWhileOriginalSurfaceVisible)
-            XCTAssertGreaterThan(try XCTUnwrap(probe.nextStateAt).timeIntervalSince(try XCTUnwrap(probe.started)),(fainted ? 2.2:3.2)+(shiny ? 1.05:0))
-            if doubles { XCTAssertLessThan(try XCTUnwrap(probe.nextStateAt).timeIntervalSince(try XCTUnwrap(probe.started)),shiny ? 6.2:5,"A pair must play together, not sequentially") }
+            let elapsed = try XCTUnwrap(probe.nextStateAt).timeIntervalSince(try XCTUnwrap(probe.started))
+            XCTAssertGreaterThan(elapsed, ((fainted ? 2.2 : 3.2) + (shiny ? 1.05 : 0)) / 1.5)
+            if doubles { XCTAssertLessThan(elapsed, (shiny ? 6.2 : 5) / 1.5 + 0.4, "A pair must play together at the faster pace") }
             XCTAssertEqual(recalls,[!fainted],"A fainted outgoing Pokémon must not receive the living recall animation")
             XCTAssertGreaterThan(gifs.count,1,"The actual GIF must keep advancing through the entry animation")
             XCTAssertEqual(sawSparkle,shiny)

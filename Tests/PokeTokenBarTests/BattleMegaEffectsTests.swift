@@ -34,18 +34,29 @@ import XCTest
         window.contentViewController=host;window.orderFront(nil)
         defer{player.stop();window.orderOut(nil);window.contentViewController=nil}
         var phases=Set<String>(),gifs=Set<Int>()
+        var playbackSamples: [(date: Date, milliseconds: Double)] = []
         let end=Date().addingTimeInterval(25)
         while !probe.finished,Date()<end {
             if player.isPlaying {
                 let state=try await player.inspect()
-                if let phase=(state["mega"] as? [String:Any])?["phase"] as? String{phases.insert(phase)}
+                if let mega = state["mega"] as? [String: Any], let phase = mega["phase"] as? String {
+                    phases.insert(phase)
+                    if phase != "done", let elapsed = mega["wallElapsed"] as? Double {
+                        playbackSamples.append((Date(), elapsed))
+                    }
+                }
                 for actor in state["actors"] as? [[String:Any]] ?? [] {if let gif=actor["gif"] as? Int{gifs.insert(gif)}}
             }
             try await Task.sleep(for:.milliseconds(60))
         }
         XCTAssertTrue(probe.finished,player.error ?? "Mega queue timed out")
         XCTAssertEqual(probe.scenes,[0,2,3]);XCTAssertTrue(probe.revealedDuringPlayback)
-        XCTAssertGreaterThan(try XCTUnwrap(probe.nextAt).timeIntervalSince(try XCTUnwrap(probe.started)),4.1)
+        let elapsed = try XCTUnwrap(probe.nextAt).timeIntervalSince(try XCTUnwrap(probe.started))
+        XCTAssertGreaterThan(elapsed, 2.7)
+        let first = try XCTUnwrap(playbackSamples.first)
+        let last = try XCTUnwrap(playbackSamples.last)
+        let playbackRate = (last.milliseconds - first.milliseconds) / last.date.timeIntervalSince(first.date) / 1000
+        XCTAssertEqual(playbackRate, 1.5, accuracy: 0.25, "The Mega clock advances at 1.5× after loading")
         XCTAssertTrue(phases.isSuperset(of:["charge","arc","transform","gather","reveal","cry"]))
         XCTAssertGreaterThan(gifs.count,1);XCTAssertNil(player.error)
     }
