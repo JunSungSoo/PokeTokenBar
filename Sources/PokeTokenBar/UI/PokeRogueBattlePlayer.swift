@@ -191,9 +191,8 @@ struct PokeRogueActor:Sendable {
             _ = try await evaluate("return {volume: window.ptbSetEffectsVolume(volume)}", arguments: ["volume": effectsVolume])
             nativeAnimationPositions=event.phase == "entry" ? Set((entrySources.isEmpty ? [event.source]:entrySources).map(\.key)):nil
             isPlaying=true
-            if reducedMotion {
-                let entry=PokeRogueOriginalCatalog.shared.entry(event)
-                _ = try await evaluateLayers("return window.ptbAdvance(delta)",arguments:["delta":(["entry","mega","weather-hit","hit"].contains(event.phase ?? "") ? 30000 : Double(entry?.frames.max() ?? 1)*25)])
+            if reducedMotion, ["entry", "mega", "weather-hit", "hit"].contains(event.phase ?? "") {
+                _ = try await evaluateLayers("return window.ptbAdvance(30000)")
                 try await Task.sleep(for:.seconds(max(1.4,prepared["audioTail"] as? Double ?? 0)))
             }else{
                 var previous=Date();let deadline=previous.addingTimeInterval(60)

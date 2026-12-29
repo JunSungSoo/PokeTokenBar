@@ -202,6 +202,77 @@ import XCTest
             try await Task.sleep(for:.milliseconds(800))
         }
     }
+    func testReducedMotionPlaysCompleteMoveSoundTimelineWithStaticActors() async throws {
+        let (store, directory) = try PokeRogueFaithfulTests().gifStore()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for back in [false, true] {
+            let animatedName = SpriteStore.cacheKey(speciesID: 25, animated: true, shiny: false, back: back) + ".gif"
+            let staticName = SpriteStore.cacheKey(speciesID: 25, animated: false, shiny: false, back: back) + ".png"
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: directory.appendingPathComponent(animatedName))))
+            let image = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try image.write(to: directory.appendingPathComponent(staticName))
+        }
+        let player = PokeRogueBattlePlayer(spriteStore: store)
+        let size = CGSize(width: 660, height: 310)
+        let host = NSHostingController(rootView: Color.clear.frame(width: size.width, height: size.height)
+            .modifier(PokeRogueBattlefieldLayers(player: player)))
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -10000, y: -10000), size: size),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentViewController = host
+        window.orderFront(nil)
+        defer { player.stop(); window.orderOut(nil); window.contentViewController = nil }
+        player.setEffectsVolume(0.02)
+        await player.start()
+        try await wait { player.ready || player.error != nil }
+        XCTAssertNil(player.error)
+        _ = try await player.evaluate("""
+            const advance = window.ptbAdvance;
+            window.ptbAdvance = delta => {
+                const result = advance(delta), state = window.ptbInspect();
+                const trace = window.moveTrace;
+                for (const sound of state.soundEvents.slice(trace.sounds.length)) {
+                    trace.sounds.push({ clock: sound.clock, pitch: sound.pitch, detectedAt: performance.now() });
+                }
+                trace.animated ||= state.graphics > 0 || state.backdrops.length > 0 ||
+                    state.actors.some(actor => !actor.spriteVisible);
+                trace.playedAudio ||= state.audioState === "running" && state.playingSounds > 0;
+                return result;
+            };
+            return {};
+            """)
+        let samples: [(move: String, reverse: Bool, spread: Bool, expectedClocks: [Double])] = [
+            ("thunderbolt", false, false, [100, 750]),
+            ("suckerpunch", false, false, [50, 850]),
+            ("earthquake", false, true, [500, 500, 900, 1300]),
+            ("bonemerang", true, false, [50, 400])
+        ]
+        for sample in samples {
+            _ = try await player.evaluate("window.moveTrace = { sounds: [], animated: false, playedAudio: false }; return {};")
+            let completed = await player.play(event(sample.move, reverse: sample.reverse, doubles: sample.spread),
+                                              actors: actors(doubles: sample.spread),
+                                              size: size, reducedMotion: true)
+            XCTAssertTrue(completed, player.error ?? sample.move)
+            let trace = try await player.evaluate("return { ...window.moveTrace, finishedAt: performance.now() };")
+            let sounds = try XCTUnwrap(trace["sounds"] as? [[String: Double]])
+            XCTAssertEqual(sounds.compactMap { $0["clock"] }, sample.expectedClocks, sample.move)
+            XCTAssertEqual(trace["animated"] as? Bool, false, sample.move)
+            XCTAssertEqual(trace["playedAudio"] as? Bool, true, sample.move)
+            if sample.move == "bonemerang" {
+                let pitch = try XCTUnwrap(sounds.last?["pitch"])
+                XCTAssertEqual(pitch, 0.7, accuracy: 0.0001)
+            }
+            for (earlier, later) in zip(sounds, sounds.dropFirst()) where earlier["clock"] != later["clock"] {
+                let firstTime = try XCTUnwrap(earlier["detectedAt"])
+                let nextTime = try XCTUnwrap(later["detectedAt"])
+                XCTAssertGreaterThan(nextTime - firstTime, 100, "Sounds at different frames must not be played together")
+            }
+            if sample.move == "thunderbolt", let lastTime = sounds.last?["detectedAt"] {
+                let finishedAt = try XCTUnwrap(trace["finishedAt"] as? Double)
+                XCTAssertGreaterThanOrEqual(finishedAt - lastTime, 1700, "Allow the last Thunderbolt clip to finish")
+            }
+        }
+    }
+
     func testOriginalSoundEventsPlayOnceForSpreadTargetsWithLiveIndependentVolume() async throws {
         let (store,directory)=try PokeRogueFaithfulTests().gifStore()
         defer { try? FileManager.default.removeItem(at:directory) }

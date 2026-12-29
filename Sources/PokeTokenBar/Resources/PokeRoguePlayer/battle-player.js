@@ -16,8 +16,8 @@ let effectsVolume=0;
 const soundEvents=[];
 window.ptbSetEffectsVolume=value=>{effectsVolume=Number.isFinite(value)?Math.max(0,Math.min(1,value)):0.35;if(scene)scene.sound.setVolume(backgroundOnly?0:effectsVolume);return effectsVolume;};
 async function json(path){if(rawDefinitions.size>=24&&!rawDefinitions.has(path))rawDefinitions.delete(rawDefinitions.keys().next().value);if(!rawDefinitions.has(path))rawDefinitions.set(path,fetch(path).then(r=>{if(!r.ok)throw Error('Missing original timeline '+path);return r.json();}));return rawDefinitions.get(path);}
-function loadAssets(entry){return new Promise((resolve,reject)=>{
- const graphics=new Set(entry.graphics),names=[...entry.graphics,...entry.backgrounds];let needed=0;
+function loadAssets(entry,soundOnly=false){return new Promise((resolve,reject)=>{
+ const graphics=new Set(entry.graphics),names=soundOnly?[]:[...entry.graphics,...entry.backgrounds];let needed=0;
  for(const name of names){if(scene.textures.exists(name))continue;needed++;const url='images/battle_anims/'+encodeURIComponent(name)+'.png';if(graphics.has(name))scene.load.spritesheet(name,url,{frameWidth:96,frameHeight:96});else scene.load.image(name,url);}
  // Sound events retain their authored duration, while the native Gold/Silver BGM stays independent.
  for(const name of entry.sounds){const key='battle_anims/'+name;if(scene.cache.audio.exists(key))continue;needed++;scene.load.audio(key,'audio/battle_anims/'+encodeURIComponent(name));}
@@ -95,6 +95,23 @@ function facade(index,user,sharedCaster=true,viewport){
  owner.getEnemyPokemon=()=>actors.find(a=>!a.own);owner.getPlayerPokemon=()=>actors.find(a=>a.own);
  owner.getEnemyField=()=>actors.filter(a=>!a.own);owner.getPlayerField=()=>actors.filter(a=>a.own);return owner;
 }
+function scheduleMoveSounds(owner,config){
+ let finishAfter=performance.now()+1400;
+ if(owner.audioEnabled){
+  for(const [frame,events] of config.frameTimedEvents){
+   for(const event of events){
+    if(event.getEventType()!=='AnimTimedSoundEvent'||!event.resourceName)continue;
+    // Each original animation frame fires after one 50 ms clock step.
+    owner.clock.addCounter({duration:(frame+1)*50,onComplete:()=>{
+     event.execute();
+     const duration=scene.cache.audio.get('battle_anims/'+event.resourceName).duration;
+     finishAfter=Math.max(finishAfter,performance.now()+duration*1000/(event.pitch*0.01));
+    }});
+   }
+  }
+ }
+ return ()=>owner.clock.counters.length===0&&performance.now()>=finishAfter;
+}
 function clear(){mega=null;weatherHit=null;entryAnimations=[];generation++;soundEvents.length=0;scene.sound.stopAll();scene.sound.removeAll();for(const r of runs)r.clock.reset();runs=[];actors=[];field.removeAll(true);done=true;scene.game.step(performance.now(),0);scene.game.loop.sleep();}
 window.ptbPrepare=async function(payload){
  if(pending)throw Error('Original player is already preparing');pending=true;
@@ -126,7 +143,7 @@ window.ptbPrepare=async function(payload){
   }
  }
  else if(payload.transition){window.ptbEntryStage="assets";await loadEntryAssets(payload);window.ptbEntryStage="loaded";}
- else {if(!entry)throw Error('Unsupported original move '+payload.move);definition=await json(entry.file);await loadAssets(entry);}
+ else {if(!entry)throw Error('Unsupported original move '+payload.move);definition=await json(entry.file);await loadAssets(entry,payload.reducedMotion);}
  payload.actors=[...payload.actors,...(payload.previousActors??(payload.previous?[payload.previous]:[]))];
  const current=new Set(payload.actors.map(a=>a.texture));
  for(const actor of payload.actors){window.ptbEntryStage="atlas";await atlas(actor.texture,actor.sprite);const data=assets.get(actor.texture);assets.delete(actor.texture);assets.set(actor.texture,data);}
@@ -161,6 +178,14 @@ window.ptbPrepare=async function(payload){
  // A global condition's USER-focused particles apply to every active battler. Side conditions stay local.
  const localField=payload.globalField&&variants.some(v=>v.frames.some(fs=>fs.some(f=>f.target===2&&f.focus===2)));
  const pairs=localField?actors.map(a=>({user:a,target:a})):targets.map(target=>({user,target}));
+ if(payload.reducedMotion){
+  const soundUser=pairs[0].user;
+  const variant=!soundUser.own&&variants.length>1?variants[1]:variants[0];
+  const owner=facade(0,soundUser);
+  owner.soundsFinished=scheduleMoveSounds(owner,new AnimConfig({...variant,frames:[]}));
+  runs.push(owner);
+  done=false;scene.game.loop.sleep();return {frames:variant.frames.length};
+ }
  for(const [index,pair]of pairs.entries()){
   const {user,target}=pair,opposing=!user.own&&variants.length>1;
   const owner=facade(index,user,!localField,{width:payload.width,height:payload.height}),config=new AnimConfig(variants[opposing?1:0]);
@@ -172,7 +197,23 @@ window.ptbPrepare=async function(payload){
  done=false;scene.game.loop.sleep();return {frames:runs[0].animation.config.frames.length};
  }finally{pending=false;}
 };
-window.ptbAdvance=function(delta){physical=performance.now();gif();if(mega){done=mega.advance(delta);}else if(weatherHit){done=weatherHit.advance(delta);}else if(entryAnimations.length){const completed=entryAnimations.map(a=>a.advance(delta));done=completed.every(Boolean);}else{for(const r of runs){if(r.done)continue;bindScene(r);r.clock.advance(delta);if(r.unhitTarget)r.unhitTarget.getSprite().setVisible(true);}done=runs.every(r=>r.done);}orderLayers();scene.game.isPaused=false;scene.game.step(performance.now(),0);scene.game.loop.sleep();return {done,clock:entryAnimations[0]?.elapsed??runs[0]?.clock.now??0,entry:entryAnimations[0]?.inspect()??null,entries:entryAnimations.map(a=>a.inspect())};};
+window.ptbAdvance=function(delta){
+ physical=performance.now();gif();
+ if(mega){done=mega.advance(delta);}
+ else if(weatherHit){done=weatherHit.advance(delta);}
+ else if(entryAnimations.length){const completed=entryAnimations.map(animation=>animation.advance(delta));done=completed.every(Boolean);}
+ else {
+  for(const owner of runs){
+   if(owner.done)continue;
+   bindScene(owner);owner.clock.advance(delta);
+   if(owner.unhitTarget)owner.unhitTarget.getSprite().setVisible(true);
+   if(owner.soundsFinished)owner.done=owner.soundsFinished();
+  }
+  done=runs.every(owner=>owner.done);
+ }
+ orderLayers();scene.game.isPaused=false;scene.game.step(performance.now(),0);scene.game.loop.sleep();
+ return {done,clock:entryAnimations[0]?.elapsed??runs[0]?.clock.now??0,entry:entryAnimations[0]?.inspect()??null,entries:entryAnimations.map(animation=>animation.inspect())};
+};
 window.ptbFinish=function(){clear();return true;};
 window.ptbInspect=()=>({done,mega:mega?.inspect()??null,weatherHit:weatherHit?.inspect()??null,effectsVolume:scene.sound.volume,audioState:scene.sound.context?.state,soundEvents:[...soundEvents],playingSounds:scene.sound.sounds.filter(s=>s.isPlaying).length,soundInstances:scene.sound.sounds.length,layer:backgroundOnly?'background':'foreground',layers:field.list.map(a=>a.getData('battleLayer')),actors:actors.map(a=>({key:a.key,visible:a.visible,spriteVisible:a.base.visible,shiny:a.shiny,gif:a.gif,x:a.x,y:a.y,width:a.base.width,height:a.base.height,pixelScale:field.scaleX})),tracks:runs.length,sprites:field.list.filter(a=>a.texture).map(a=>({texture:a.texture.key,actor:a.getData('actorKey'),tone:a.pipelineData?.tone??[0,0,0,0],x:a.x,y:a.y,screenX:a.getWorldTransformMatrix().tx,screenY:a.getWorldTransformMatrix().ty,visible:a.visible})),graphics:field.list.filter(a=>a.texture?.key?.startsWith('PRAS-')).length,clock:entryAnimations[0]?.elapsed??runs[0]?.clock.now??0,entry:entryAnimations[0]?.inspect()??null,entries:entryAnimations.map(a=>a.inspect()),backdrops:field.list.filter(a=>a.type==='TileSprite').map(a=>({resource:a.displayTexture?.key,layer:a.getData('battleLayer'),visible:a.visible,alpha:a.alpha}))});
 fetch('manifest.json').then(r=>r.json()).then(m=>{
