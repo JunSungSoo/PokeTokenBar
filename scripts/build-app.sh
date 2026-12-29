@@ -51,6 +51,7 @@ done
 ENGINE="$APP/Contents/Resources/BattleEngine"
 mkdir -p "$ENGINE/node_modules/pokemon-showdown/dist"
 cp BattleEngine/challenge-buffs.cjs BattleEngine/challenge-state.cjs BattleEngine/challenge-policy.cjs BattleEngine/challenge-policy.json BattleEngine/challenge-policy-v1.cjs BattleEngine/challenge-policy-v1.json BattleEngine/challenge-policy-v2.json BattleEngine/challenge-cpu-rules.cjs BattleEngine/challenge-opponents.json BattleEngine/challenge-doubles-opponents.json BattleEngine/challenge-doubles-policy.cjs BattleEngine/challenge-doubles-lineup.cjs BattleEngine/challenge-doubles-lineup-model.json BattleEngine/engine.cjs BattleEngine/held-items.cjs BattleEngine/held-items.json "$ENGINE/"
+cp BattleEngine/post-red-champion.cjs "$ENGINE/"
 if [[ ${#ARCHS[@]} -eq 1 ]]; then
     # Development builds only ship the requested CPU slice, including the helper runtime.
     lipo BattleEngine/runtime/node -thin "${ARCHS[0]}" -output "$ENGINE/node"

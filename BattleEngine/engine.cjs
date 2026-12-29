@@ -7,6 +7,7 @@ const {validateResources,initializeResources,resourcesFor}=require('./challenge-
 const challengeBuffs=require('./challenge-buffs.cjs');
 const doublesPolicy=require('./challenge-doubles-policy.cjs');
 const doublesLineup=require('./challenge-doubles-lineup.cjs');
+const postRedChampion=require('./post-red-champion.cjs');
 const keys = ['hp','atk','def','spa','spd','spe'];
 const inspectedVolatiles = [
   'confusion', 'taunt', 'encore', 'disable', 'substitute', 'leechseed', 'curse',
@@ -113,10 +114,14 @@ class OwnedBattle {
     this.profile=options.profile || 'peer';
     if(!['peer','challenge'].includes(this.profile))throw Error('Invalid battle profile');
     if(this.profile==='peer'&&options.resources!=null)throw Error('Persistent state is only available in challenge');
+    this.postRedOpponent=options.expectedPolicyRevision===postRedChampion.REVISION;
+    if(this.postRedOpponent&&(mode!=='singles'||this.profile!=='challenge'||!options.automaticOpponent)){
+      throw Error('The post-Red policy requires an automated singles challenge');
+    }
     if(this.profile==='challenge'&&mode==='doubles'){
       this.doublesPolicyRevision=options.expectedPolicyRevision || doublesPolicy.REVISION;
       if(![doublesLineup.REVISION,doublesPolicy.REVISION,doublesPolicy.PREVIOUS_REVISION].includes(this.doublesPolicyRevision))throw Error('Challenge policy version changed');
-    }else if(this.profile==='challenge'){
+    }else if(this.profile==='challenge'&&!this.postRedOpponent){
       this.cpuPolicy=require('./challenge-policy.cjs').resolvePolicy(options.expectedPolicyRevision);
     }
     if(this.cpuPolicy&&options.automaticOpponent){
@@ -256,12 +261,15 @@ class OwnedBattle {
     if(this.profile!=='challenge')throw Error('CPU is only available in challenge');
     for(let i=0;i<12;i++){
       // Keep legacy move scoring stable when replaying saved challenge decisions.
-      const frame=this.frame(1,{inspectDefaultFriendship:false});if(frame.waiting||frame.ended)return;
+      const frame=this.frame(1,{inspectDefaultFriendship:this.postRedOpponent});if(frame.waiting||frame.ended)return;
       if(this.battle.gameType==='doubles'){
         const actions=this.doublesPolicyRevision!==doublesPolicy.PREVIOUS_REVISION ?
           doublesPolicy.chooseActions(this.battle.dex,frame) : null;
         if(actions)this.choose(1,frame.decisionID,actions);
         else this.submitCommand(1,'default');
+      }else if(this.postRedOpponent){
+        const context=postRedChampion.context(this.battle,publicLog(this.battle.log,1,false));
+        this.choose(1,frame.decisionID,[postRedChampion.chooseAction(this.battle.dex,frame,context)]);
       }else{
         const {chooseCPU,model}=this.cpuPolicy;
         const action=chooseCPU(this.battle.dex,frame,model,this.cpuContext());
