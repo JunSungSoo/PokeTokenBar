@@ -1,3 +1,6 @@
+import AppKit
+import SwiftUI
+import Vision
 import XCTest
 @testable import PokeTokenBar
 
@@ -37,11 +40,12 @@ final class ShinyMedicineTests: XCTestCase {
         XCTAssertFalse(belowThreshold.canBuy(.shinyMedicine))
         XCTAssertFalse(belowThreshold.buy(.shinyMedicine))
         XCTAssertEqual(belowThreshold.availableTokens, 3_000_000_000)
-        let insufficient = try fixture(graduatedCount: 150, tokens: 599_999_999).store
+        let insufficient = try fixture(graduatedCount: 150, tokens: 999_999_999).store
+        XCTAssertFalse(insufficient.canBuy(.shinyMedicine))
         XCTAssertFalse(insufficient.buy(.shinyMedicine))
 
-        let (store, file, defaults) = try fixture(graduatedCount: 150, tokens: 1_200_000_000)
-        for (difficulty, expectedPrice) in [(0.1, 600_000_000), (1.0, 6_000_000_000), (2.0, 12_000_000_000)] {
+        let (store, file, defaults) = try fixture(graduatedCount: 150, tokens: 2_000_000_000)
+        for (difficulty, expectedPrice) in [(0.0, 1_000_000_000), (0.1, 1_000_000_000), (1.0, 10_000_000_000), (2.0, 20_000_000_000)] {
             store.setShopDifficulty(difficulty)
             XCTAssertEqual(store.price(of: ItemKind.shinyMedicine), expectedPrice)
             XCTAssertEqual(store.price(of: ShopEntry.item(.shinyMedicine)), expectedPrice)
@@ -49,7 +53,7 @@ final class ShinyMedicineTests: XCTestCase {
         XCTAssertFalse(store.buy(.shinyMedicine))
         store.setShopDifficulty(0.1)
         XCTAssertTrue(store.shopEntries.contains(.item(.shinyMedicine)))
-        XCTAssertEqual(TokenFormatter.compact(try XCTUnwrap(store.price(of: .shinyMedicine))), "600M")
+        XCTAssertEqual(TokenFormatter.compact(try XCTUnwrap(store.price(of: .shinyMedicine))), "1B")
         XCTAssertEqual(L(.ko).itemName(.shinyMedicine), "반짝이는 이슬")
         XCTAssertEqual(L(.ko).itemDescription(.shinyMedicine), "이걸 먹은 포켓몬의 색깔이..?!")
         XCTAssertEqual(store.maxBuyCount(.shinyMedicine), 2)
@@ -109,6 +113,83 @@ final class ShinyMedicineTests: XCTestCase {
         XCTAssertTrue(reloaded.useShinyMedicine(entryID: "owned-2"))
         XCTAssertEqual(reloaded.itemCount(.shinyMedicine), 0)
         XCTAssertFalse(reloaded.useShinyMedicine(entryID: "owned-2"))
+    }
+
+    func testCheckingPokemonShowsItsPreviewOnTheLeftWithoutUsingTheItem() async throws {
+        let (fixtureStore, file, defaults) = try fixture(graduatedCount: 0, stock: 1)
+        var state = fixtureStore.state
+        state.dex = [DexEntry(id: "charizard", baseID: 4, finalID: 6, chainOrder: [4, 5, 6],
+                              rarity: .common, caughtAt: Date())]
+        try JSONEncoder().encode(state).write(to: file)
+        let store = CompanionStore(fileURL: file, defaults: defaults)
+        store.setLanguage(.en)
+
+        let host = NSHostingView(rootView: PokemonItemSelectionView(store: store, kind: .shinyMedicine)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 680, height: 560),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+
+        func snapshot() throws -> NSBitmapImageRep {
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            return bitmap
+        }
+
+        func renderedLabels(_ bitmap: NSBitmapImageRep) throws -> [(text: String, box: CGRect)] {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.recognitionLanguages = ["en-US"]
+            try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
+            return (request.results ?? []).compactMap { observation in
+                observation.topCandidates(1).first.map { ($0.string, observation.boundingBox) }
+            }
+        }
+
+        func shinyWingPixelCount(_ bitmap: NSBitmapImageRep) -> Int {
+            var count = 0
+            for rowIndex in stride(from: 0, to: bitmap.pixelsHigh / 2, by: 2) {
+                for column in stride(from: 0, to: bitmap.pixelsWide / 4, by: 2) {
+                    guard let color = bitmap.colorAt(x: column, y: rowIndex)?.usingColorSpace(.sRGB),
+                          color.alphaComponent > 0.9 else { continue }
+                    if (0.45...0.82).contains(color.redComponent), color.greenComponent < 0.32,
+                       color.blueComponent > color.greenComponent + 0.02, color.blueComponent < 0.43 { count += 1 }
+                }
+            }
+            return count
+        }
+
+        try await Task.sleep(for: .milliseconds(150))
+        let beforeSnapshot = try snapshot()
+        let before = try renderedLabels(beforeSnapshot)
+        let preview = try XCTUnwrap(before.first { $0.text == "Shiny preview" })
+        let row = try XCTUnwrap(before.first { $0.text == "Charizard" })
+        XCTAssertLessThan(preview.box.maxX, row.box.minX)
+        let position = NSPoint(x: row.box.midX * host.bounds.width,
+                               y: (host.isFlipped ? 1 - row.box.midY : row.box.midY) * host.bounds.height)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: host.convert(position, to: nil),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+            window.sendEvent(event)
+        }
+        let initialWingPixels = shinyWingPixelCount(beforeSnapshot)
+        let deadline = ContinuousClock.now + .seconds(3)
+        var afterSnapshot = try snapshot()
+        while shinyWingPixelCount(afterSnapshot) < initialWingPixels + 40, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            afterSnapshot = try snapshot()
+        }
+        XCTAssertGreaterThanOrEqual(shinyWingPixelCount(afterSnapshot), initialWingPixels + 40,
+                                    "The preview must render the red wings of the bundled Shiny Charizard")
+        let after = try renderedLabels(afterSnapshot)
+        XCTAssertTrue(after.contains { $0.text == "Charizard" && $0.box.maxX < row.box.minX })
+        XCTAssertEqual(store.itemCount(.shinyMedicine), 1)
+        XCTAssertFalse(try XCTUnwrap(store.shinyMedicineTargets.first).isShiny)
     }
 
     func testFailedSaveLeavesWalletStockAndPokemonIntact() throws {

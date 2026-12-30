@@ -141,7 +141,7 @@ enum SpriteLoader {
     /// back 캐시 미스는 앞모습으로 폴백 — 뒷모습이 없어도 화면이 비지 않게.
     static func cachedImage(speciesID: Int, animated: Bool = false, shiny: Bool = false,
                             directory: URL = cacheDir, form: PokemonForm? = nil,
-                            back: Bool = false) -> NSImage? {
+                            back: Bool = false, allowPlainFallback: Bool = true) -> NSImage? {
         let ext = animated ? "gif" : "png"
         let key = SpriteStore.cacheKey(speciesID: speciesID, animated: animated, shiny: shiny, form: form, back: back)
         let f = directory.appendingPathComponent("\(key).\(ext)")
@@ -152,13 +152,13 @@ enum SpriteLoader {
             return img
         }
         // 폴백은 일반색 키에만 저장한다 — 나중에 받은 이로치 이미지를 가리지 않게.
-        if shiny, let plain = cachedImage(speciesID: speciesID, animated: animated, shiny: false,
-                                          directory: directory, form: form, back: back) {
+        if shiny, allowPlainFallback,
+           let plain = cachedImage(speciesID: speciesID, animated: animated, directory: directory, form: form, back: back) {
             return plain
         }
         guard back else { return nil }
         return cachedImage(speciesID: speciesID, animated: animated, shiny: shiny,
-                           directory: directory, form: form, back: false)
+                           directory: directory, form: form, allowPlainFallback: allowPlainFallback)
     }
 
     private final class AnimationFrames {
@@ -273,7 +273,8 @@ enum SpriteLoader {
     /// shiny=true 는 색이 다른 스프라이트 — 미제공 종이면 일반으로 폴백.
     /// back=true 는 뒷모습을 먼저 시도하고, 없으면 앞모습으로 폴백한다.
     static func image(speciesID: Int, animated: Bool = false, shiny: Bool = false,
-                      store: SpriteStore = .shared, form: PokemonForm? = nil, back: Bool = false) async -> NSImage? {
+                      store: SpriteStore = .shared, form: PokemonForm? = nil, back: Bool = false,
+                      allowPlainFallback: Bool = true) async -> NSImage? {
         for moving in animated ? [true, false] : [false] {
             let key = SpriteStore.cacheKey(speciesID: speciesID, animated: moving, shiny: shiny, form: form, back: back)
             let ext = moving ? "gif" : "png"
@@ -288,12 +289,13 @@ enum SpriteLoader {
             return img
         }
         // shiny 미제공 → 일반 폴백, 그다음 back 미제공 → 앞모습 폴백
-        if shiny, let plain = await image(speciesID: speciesID, animated: animated, shiny: false,
-                                          store: store, form: form, back: back) {
+        if shiny, allowPlainFallback,
+           let plain = await image(speciesID: speciesID, animated: animated, store: store, form: form, back: back) {
             return plain
         }
         guard back else { return nil }
-        return await image(speciesID: speciesID, animated: animated, shiny: shiny, store: store, form: form)
+        return await image(speciesID: speciesID, animated: animated, shiny: shiny, store: store, form: form,
+                           allowPlainFallback: allowPlainFallback)
     }
 
     /// 아이템 스프라이트 — 메모리·디스크 캐시 동기 조회(없으면 nil). 아이콘 즉시 표시용.

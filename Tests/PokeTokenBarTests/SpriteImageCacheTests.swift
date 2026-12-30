@@ -73,6 +73,7 @@ final class SpriteImageCacheTests: XCTestCase {
         try png.write(to: dir.appendingPathComponent("25-s.png"))
         let normal = try XCTUnwrap(SpriteLoader.cachedImage(speciesID: 25, directory: dir))
         XCTAssertTrue(SpriteLoader.cachedImage(speciesID: 25, shiny: true, directory: dir) === normal)
+        XCTAssertNil(SpriteLoader.cachedImage(speciesID: 25, shiny: true, directory: dir, allowPlainFallback: false))
 
         try png.write(to: dir.appendingPathComponent("25-shs.png"))
         let shiny = try XCTUnwrap(SpriteLoader.cachedImage(speciesID: 25, shiny: true, directory: dir))
@@ -178,6 +179,19 @@ final class SpriteImageCacheTests: XCTestCase {
         XCTAssertTrue(SpriteLoader.cachedImage(speciesID: 25, directory: dir) === normal)
         XCTAssertNil(SpriteLoader.imageCache.object(forKey: dir.appendingPathComponent("25-shs.png").path as NSString),
                      "the normal fallback must not poison the shiny cache")
+        let missingShiny = await SpriteLoader.image(speciesID: 25, animated: true, shiny: true,
+                                                  store: store, allowPlainFallback: false)
+        XCTAssertNil(missingShiny, "a preview of the new color must not present the normal image")
+
+        let form = PokemonForm("b")
+        let speciesID = PokemonForm.unownSpeciesID
+        let key = SpriteStore.cacheKey(speciesID: speciesID, animated: false, shiny: true, form: form)
+        try png.write(to: dir.appendingPathComponent(key + ".png"))
+        let expectedForm = try XCTUnwrap(SpriteLoader.cachedImage(speciesID: speciesID, shiny: true, directory: dir, form: form))
+        let shinyForm = await SpriteLoader.image(speciesID: speciesID, shiny: true, store: store, form: form,
+                                                allowPlainFallback: false)
+        XCTAssertTrue(shinyForm === expectedForm)
+
         let item = await SpriteLoader.itemImage(name: "rare-candy", store: store)
         XCTAssertNil(item)
 

@@ -2012,6 +2012,15 @@ struct L {
           "Elige un Pokémon para volverlo variocolor.", "Choisis un Pokémon à rendre chromatique.", "Escolha um Pokémon para torná-lo Shiny.",
           "Wähle ein Pokémon, das schillernd werden soll.", "Выберите покемона, которого хотите сделать шайни.")
     }
+    var shinyMedicinePreview: String {
+        t("이로치 미리보기", "Shiny preview", "色違いのプレビュー", "Vista previa variocolor", "Aperçu chromatique",
+          "Prévia Shiny", "Schillernde Vorschau", "Предпросмотр шайни", "异色预览")
+    }
+    var shinyMedicinePreviewUnavailable: String {
+        t("미리보기를 불러오지 못했어요.", "Couldn’t load the preview.", "プレビューを読み込めませんでした。",
+          "No se pudo cargar la vista previa.", "Impossible de charger l’aperçu.", "Não foi possível carregar a prévia.",
+          "Vorschau konnte nicht geladen werden.", "Не удалось загрузить предпросмотр.", "无法加载预览。")
+    }
     var shinyMedicineApplied: String {
         t("이로치로 바뀌었어요.", "Your Pokémon is now Shiny.", "色違いになりました。", "Tu Pokémon ahora es variocolor.",
           "Ton Pokémon est maintenant chromatique.", "Seu Pokémon agora é Shiny.", "Dein Pokémon ist jetzt schillernd.", "Ваш покемон теперь шайни.")

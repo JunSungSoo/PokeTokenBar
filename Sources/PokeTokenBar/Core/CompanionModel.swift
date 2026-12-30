@@ -237,7 +237,7 @@ enum ItemKind: String, Codable, Sendable, CaseIterable {
 }
 
 enum ShinyMedicine {
-    static let price = 6_000_000_000
+    static let price = 10_000_000_000
     static let requiredGraduates = 150
 }
 
